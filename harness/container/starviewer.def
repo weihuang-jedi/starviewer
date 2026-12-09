@@ -1,0 +1,36 @@
+Bootstrap: docker
+From: ubuntu:22.04
+
+# StarViewer build + runtime image (reproducible replacement for the checked-in starviewer.sif).
+#   apptainer build --fakeroot harness/container/starviewer-dev.sif harness/container/starviewer.def
+# Keep the package list identical to harness/container/Dockerfile.
+
+%labels
+    org.opencontainers.image.title  starviewer
+    org.opencontainers.image.source https://github.com/weihuang-jedi/starviewer
+
+%post
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update && apt-get install -y --no-install-recommends \
+        build-essential gfortran cmake git pkg-config ca-certificates \
+        qtbase5-dev qt5-qmake qtchooser libqt5opengl5-dev libqt5svg5-dev \
+        libgl1-mesa-dev libglu1-mesa-dev freeglut3-dev libgl1-mesa-dri mesa-utils \
+        libx11-dev libxext-dev libxrender-dev libxft-dev libxinerama-dev libxcb-xinerama0 libgl1-mesa-glx \
+        libnetcdf-dev libnetcdf-c++4-dev netcdf-bin libhdf5-dev zlib1g-dev \
+        libgdal-dev gdal-bin python3-gdal libyaml-cpp-dev libcurl4-openssl-dev \
+        xvfb xauth x11-apps x11-utils xdotool imagemagick \
+        gdb vim valgrind clang-tidy cppcheck \
+    && rm -rf /var/lib/apt/lists/*
+
+%environment
+    export LC_ALL=C.UTF-8
+    export QT_X11_NO_MITSHM=1
+    # For headless/CPU rendering, the harness sets LIBGL_ALWAYS_SOFTWARE=1 at run time.
+    # Do not set it here: it would disable --nv/--rocm GPU rendering.
+
+%runscript
+    exec "${STARVIEWERHOME:-/opt/starviewer}/build/main/starviewer" "$@"
+
+%help
+    Build:  apptainer exec <sif> bash -c 'cd $STARVIEWERHOME && harness/scripts/sv-container.sh build --inside'
+    Run:    apptainer run --nv -B <data> <sif> -yaml yamlfiles/ufs-config.yaml
