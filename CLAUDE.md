@@ -19,7 +19,8 @@ The legacy `bld.sh` is the in-container cmake invocation that `sv-container.sh b
 ## Known technical debt
 - `QGLWidget` + fixed-function GL/GLU/GLUT. Qt5-only. C++11.
 - `-Wl,--allow-multiple-definition` in `src/main/CMakeLists.txt` hides duplicate symbols.
-- No tests and no batch/headless image-export mode (`BaseTranslator` can save PNGs from the GUI).
+- Unit tests are minimal: `src/tests/` (`test_readers`, `test_lister`), built with `-DSV_BUILD_TESTS=ON` (optionally `-DSV_SANITIZE=ON` for ASan/UBSan) and run with `ctest`. See `doc/developer-guide.md`.
+- No batch/headless image-export mode (`BaseTranslator` can save PNGs from the GUI). See `harness/plans/20261208-batch-export-plan.md`.
 
 ## Harness agents
 `sv-planner`, `sv-generator`, `sv-evaluator`, `sv-documenter` (in `.claude/agents/`). Run them all with `/sv-harness <goal>`.

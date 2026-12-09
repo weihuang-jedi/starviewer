@@ -29,7 +29,7 @@ TextureKeeper::~TextureKeeper()
 
 void TextureKeeper::set_xid(int n, unsigned int id)
 {
-    if((n >= _nx) && (n < 0))
+    if((n >= _nx) || (n < 0))
     {
         cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
              << ", file: <" << __FILE__ << ">" << endl;
@@ -50,7 +50,7 @@ void TextureKeeper::set_xid(int n, unsigned int id)
 
 void TextureKeeper::set_yid(int n, unsigned int id)
 {
-    if((n >= _ny) && (n < 0))
+    if((n >= _ny) || (n < 0))
     {
         cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
              << ", file: <" << __FILE__ << ">" << endl;
@@ -71,7 +71,7 @@ void TextureKeeper::set_yid(int n, unsigned int id)
 
 void TextureKeeper::set_zid(int n, unsigned int id)
 {
-    if((n >= _nz) && (n < 0))
+    if((n >= _nz) || (n < 0))
     {
         cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
              << ", file: <" << __FILE__ << ">" << endl;
@@ -96,7 +96,7 @@ void TextureKeeper::set_zid(int n, unsigned int id)
 
 unsigned int TextureKeeper::get_xid(int n)
 {
-    if((n >= _nx) && (n < 0))
+    if((n >= _nx) || (n < 0))
     {
         cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
              << ", file: <" << __FILE__ << ">" << endl;
@@ -104,12 +104,15 @@ unsigned int TextureKeeper::get_xid(int n)
         return 0;
     }
 
+    if(NULL == _xid)
+        return 0;
+
     return _xid[n];
 }
 
 unsigned int TextureKeeper::get_yid(int n)
 {
-    if((n >= _ny) && (n < 0))
+    if((n >= _ny) || (n < 0))
     {
         cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
              << ", file: <" << __FILE__ << ">" << endl;
@@ -117,18 +120,24 @@ unsigned int TextureKeeper::get_yid(int n)
         return 0;
     }
 
+    if(NULL == _yid)
+        return 0;
+
     return _yid[n];
 }
 
 unsigned int TextureKeeper::get_zid(int n)
 {
-    if((n >= _nz) && (n < 0))
+    if((n >= _nz) || (n < 0))
     {
         cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
              << ", file: <" << __FILE__ << ">" << endl;
         cout << "\tn = " << n << " is greater then _nz = " << _nz << endl;
         return 0;
     }
+
+    if(NULL == _zid)
+        return 0;
 
     return _zid[n];
 }

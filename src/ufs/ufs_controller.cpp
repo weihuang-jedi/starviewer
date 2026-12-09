@@ -136,7 +136,10 @@ void UFSController::set1dvarname(string vn)
     _tvalue = 0;
 
     if(_initialized)
-        free(_value);
+    {
+        delete[] _value;
+        _value = nullptr;
+    }
 
     _value = ncfile->get_fv(vn.c_str());
     _title = vn;
@@ -164,7 +167,10 @@ void UFSController::set2dvarname(string vn)
     _tvalue = 0;
 
     if(_initialized)
-        free(_value);
+    {
+        delete[] _value;
+        _value = nullptr;
+    }
 
     _value = ncfile->get_fv(vn.c_str());
     _title = vn;
@@ -192,7 +198,10 @@ void UFSController::set3dvarname(string vn)
     _tvalue = 0;
 
     if(_initialized)
-        free(_value);
+    {
+        delete[] _value;
+        _value = nullptr;
+    }
 
     _value = ncfile->get_fv(vn.c_str());
     _title = vn;
@@ -284,7 +293,10 @@ void UFSController::set_fileNtime(int nf, int nt)
     if(_preFile != _curFile)
     {
         if(_initialized)
-            free(_value);
+        {
+            delete[] _value;
+            _value = nullptr;
+        }
 
         _value = ncfile->get_fv(_varname.c_str());
         _title = _varname;

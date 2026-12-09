@@ -25,6 +25,9 @@ EAGLELAM_Controller::EAGLELAM_Controller(ColorTable *ct, NVOptions* opt,
     lon = NULL;
     lat = NULL;
 
+    _xGrid = NULL;
+    _yGrid = NULL;
+
     lic = NULL;
     windvector = NULL;
     trajectory = NULL;
@@ -62,22 +65,23 @@ EAGLELAM_Controller::~EAGLELAM_Controller()
 {
   //cout << "\tEnter function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
 
-    if(NULL != _xGrid)
-        free(_xGrid);
-    if(NULL != _yGrid)
-        free(_yGrid);
+    // All arrays come from EagleReader::get_dv/get_fv (new[]), so delete[] (R9/R10).
+    delete[] _xGrid;
+    _xGrid = NULL;
+    delete[] _yGrid;
+    _yGrid = NULL;
 
-    if(NULL != u)
-        free(u);
-    if(NULL != v)
-        free(v);
-    if(NULL != _value)
-        free(_value);
+    delete[] u;
+    u = NULL;
+    delete[] v;
+    v = NULL;
+    delete[] _value;
+    _value = NULL;
 
-    if(NULL != lon)
-        free(lon);
-    if(NULL != lat)
-        free(lat);
+    // lon/lat are handed to geometry (set_longitude/set_latitude) and
+    // ~EAGLELAM_Geometry delete[]s them, so they are not released here (was a double free).
+    lon = NULL;
+    lat = NULL;
 
     if(NULL != lic)
         delete lic;
@@ -173,10 +177,14 @@ void EAGLELAM_Controller::setvarname(string vn)
     _varname = vn;
 
     //_value = ncfile->get_fv(_varname.c_str());
+    float* old_value = _value;
     _value = var2file[vn]->get_fv(vn.c_str());
 
     eaglelam_viewer->setup(vn, _value);
     eaglelam_viewer->setup(_varname, _value);
+
+    // the viewer now points at the new field; release the previous one (was leaked)
+    delete[] old_value;
 
     _valmin = eaglelam_viewer->get_minval();
     _valmax = eaglelam_viewer->get_maxval();
@@ -507,12 +515,14 @@ string number2string(T n)
 void EAGLELAM_Controller::unset_vector()
 {
     drawWindVector = false;
-    if(NULL != u)
-        free(u);
-    if(NULL != v)
-        free(v);
-    if(NULL != _value)
-        free(_value);
+
+    // R9: release the wind components once and null them (the destructor frees them again).
+    // _value is the displayed scalar field: eaglelam_viewer keeps a pointer to it, so it
+    // stays alive here and is released by setvarname() or the destructor.
+    delete[] u;
+    u = NULL;
+    delete[] v;
+    v = NULL;
 }
 
 void EAGLELAM_Controller::setup_vector()
@@ -521,6 +531,8 @@ void EAGLELAM_Controller::setup_vector()
 
     drawWindVector = true;
 
+    delete[] u;
+    delete[] v;
     u = ncfile->get_fv("u");
     v = ncfile->get_fv("v");
 

@@ -186,7 +186,10 @@ void EagleGlobalController::setvarname(string vn)
     _tvalue = 0;
 
     if(_initialized)
-        free(_value);
+    {
+        delete[] _value;
+        _value = nullptr;
+    }
 
     // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     // cout << "\tvarname: " << vn << endl;
@@ -263,7 +266,10 @@ void EagleGlobalController::set_fileNtime(int nf, int nt)
     if(_preFile != _curFile)
     {
         if(_initialized)
-            free(_value);
+        {
+            delete[] _value;
+            _value = nullptr;
+        }
 
         // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
         // cout << "\tvarname: " << _varname << endl;

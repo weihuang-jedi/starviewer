@@ -31,12 +31,14 @@ harness/
                (exact .sif to Docker), check-sif-parity.sh, sif-packages.txt, starviewer.def + Dockerfile (dev superset)
   scripts/     sv-container.sh (runtime-agnostic: info|build|shell|exec|testdata|smoke|stats)
                make_test_data.py, smoke_test.sh
-  compare/     field_stats.py (independent min/max/mean to check against StarViewer)
+  compare/     field_stats.py (independent min/max/mean to check against StarViewer),
+               lsan.supp (LeakSanitizer suppressions for ASan GUI runs, see doc/developer-guide.md)
   eval/        feature-matrix.md (StarViewer vs ParaView vs VAPOR vs NCL/Python)
   plans/       Planner output
   reports/     Evaluator output
   out/         build logs, screenshots (git-ignored)
-  testdata/    generated synthetic NetCDF (git-ignored)
+  testdata/    generated synthetic NetCDF (git-ignored): ufs_synth.nc + YAML, eagle_lam_synth.nc,
+               eagle_global_synth.nc (make_test_data.py --eagle / --no-eagle writes only one kind)
 ```
 
 ## Container runtimes

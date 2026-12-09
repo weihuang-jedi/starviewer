@@ -15,6 +15,7 @@
 
 # build directory
 build
+build-asan
 
 # install directory
 install

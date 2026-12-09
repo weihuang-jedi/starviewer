@@ -1570,7 +1570,12 @@ void BaseTranslator::paintGL()
     }
 
     if(nvoptions->get_cb(NV_STATUS_CHANGED))
+    {
         save_status();
+        // R12: the change has been drawn; clear the flag so the viewers' display-list
+        // cache is reused on the next frame instead of re-tessellating every frame.
+        nvoptions->set_cb(NV_STATUS_CHANGED, false);
+    }
 
     // Force a clean pipeline flush
     glFlush();

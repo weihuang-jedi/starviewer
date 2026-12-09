@@ -19,12 +19,15 @@ EagleReader::EagleReader(const char* fname) {
 EagleReader::~EagleReader() {
     // delete[] _x;
     // delete[] _y;
+    // Every owned array is released exactly once and nulled (R1: _time was deleted twice).
     delete[] _time;
+    _time = nullptr;
     delete[] _longitude;
+    _longitude = nullptr;
     delete[] _latitude;
-
-    if (NULL != _dimsize) delete[] _dimsize;
-    if (NULL != _time) delete[] _time;
+    _latitude = nullptr;
+    delete[] _dimsize;
+    _dimsize = nullptr;
 
     dim_names.clear();
     var_names.clear();
@@ -99,8 +102,10 @@ string EagleReader::getfilename() {
 }
  
 void EagleReader::close() {
-   // Close the file.
+   // Close the file (a second call is a no-op).
+   if (ncid < 0) return;
    status = nc_close(ncid);
+   ncid = -1;
    if (status != NC_NOERR) handle_error(status);
 }
  
@@ -189,28 +194,56 @@ void EagleReader::grid_map_info() {
     if (status != NC_NOERR) handle_error(status);
 
     // 2. Allocate buffer (add 1 for string null-terminator)
-    char *buffer = (char *)malloc(att_len + 1);
+    vector<char> buffer(att_len + 1, '\0');
 
     // 3. Read the attribute text data
-    status = nc_get_att_text(ncid, varid, "grid_mapping_name", buffer);
+    status = nc_get_att_text(ncid, varid, "grid_mapping_name", buffer.data());
     if (status == NC_NOERR) {
         buffer[att_len] = '\0'; // Properly terminate C-string
         // cout << "Variable Attribute <grid_mapping_name> = " << buffer << endl;
-        grid_mapping_name = buffer;
+        grid_mapping_name = buffer.data();
+    } else {
+        cerr << "Warning: " << filename << ": CRS:grid_mapping_name: " << nc_strerror(status)
+             << "; using default <" << grid_mapping_name << ">" << endl;
     }
-    free(buffer);
 
-    nc_get_att_float(ncid, varid, "latitude_of_projection_origin", &latitude_of_projection_origin);
-    nc_get_att_float(ncid, varid, "longitude_of_central_meridian", &longitude_of_central_meridian);
+    // R7: check every attribute; keep the hard-coded default (and say so) when one is missing.
+    float fval = 0.0f;
+    status = nc_get_att_float(ncid, varid, "latitude_of_projection_origin", &fval);
+    if (status == NC_NOERR)
+        latitude_of_projection_origin = fval;
+    else
+        cerr << "Warning: " << filename << ": CRS:latitude_of_projection_origin: " << nc_strerror(status)
+             << "; using default " << latitude_of_projection_origin << endl;
+
+    status = nc_get_att_float(ncid, varid, "longitude_of_central_meridian", &fval);
+    if (status == NC_NOERR)
+        longitude_of_central_meridian = fval;
+    else
+        cerr << "Warning: " << filename << ": CRS:longitude_of_central_meridian: " << nc_strerror(status)
+             << "; using default " << longitude_of_central_meridian << endl;
 
     // cout << "latitude_of_projection_origin: " << latitude_of_projection_origin << endl;
     // cout << "longitude_of_central_meridian: " << longitude_of_central_meridian << endl;
 
-    float *buf = new float[2];
-    nc_get_att_float(ncid, varid, "standard_parallel", buf);
-    standard_parallel[0] = buf[0];
-    standard_parallel[1] = buf[1];
-    delete[] buf;
+    // standard_parallel has 1 (tangent cone) or 2 values; never read past what the file has.
+    size_t sp_len = 0;
+    status = nc_inq_attlen(ncid, varid, "standard_parallel", &sp_len);
+    if ((status == NC_NOERR) && (sp_len >= 1)) {
+        vector<float> buf(sp_len);
+        status = nc_get_att_float(ncid, varid, "standard_parallel", buf.data());
+        if (status == NC_NOERR) {
+            standard_parallel.assign(2, buf[0]);
+            if (sp_len >= 2)
+                standard_parallel[1] = buf[1];
+        }
+    }
+    if (status != NC_NOERR)
+        cerr << "Warning: " << filename << ": CRS:standard_parallel: " << nc_strerror(status)
+             << "; using default " << standard_parallel[0] << ", " << standard_parallel[1] << endl;
+    else if (sp_len < 1)
+        cerr << "Warning: " << filename << ": CRS:standard_parallel is empty"
+             << "; using default " << standard_parallel[0] << ", " << standard_parallel[1] << endl;
 
     // cout << "standard_parallel[0]: " << standard_parallel[0] << endl;
     // cout << "standard_parallel[1]: " << standard_parallel[1] << endl;

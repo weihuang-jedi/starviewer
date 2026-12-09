@@ -30,6 +30,12 @@ ncReader::~ncReader() {
         delete[] _lat2d;
     }
 
+    // R4: hybrid coefficients were never released
+    delete[] _ak;
+    _ak = nullptr;
+    delete[] _bk;
+    _bk = nullptr;
+
     if (NULL != _dimsize) delete[] _dimsize;
     if (NULL != _ntimes) delete[] _ntimes;
     close();
@@ -90,7 +96,6 @@ void ncReader::_get_dim_info() {
 	}
 	else if (0 == strcmp(recname, "nchars")) {
             _nchars = _dimsize[n];
-            _time_iso = new char[_nchars];
           //cout << " _nchars " << _nchars << endl;
 	}
 
@@ -142,8 +147,10 @@ string ncReader::getfilename() {
 }
  
 void ncReader::close() {
-   // Close the file.
+   // Close the file (a second call is a no-op).
+   if (ncid < 0) return;
    status = nc_close(ncid);
+   ncid = -1;
    if (status != NC_NOERR) handle_error(status);
 }
  
@@ -171,10 +178,16 @@ void ncReader::exploreFile() {
   //cout << "\tattr_len = " << attr_len << endl;
 
     _ak = new float[attr_len];
-    _bk = new float[attr_len];
 
     status = nc_get_att_float(ncid, NC_GLOBAL, "ak", _ak);
     if (status != NC_NOERR) handle_error(status);
+
+    // R4: bk gets its own length (it was read into a buffer sized for ak)
+    status = nc_inq_attlen(ncid, NC_GLOBAL, "bk", &attr_len);
+    if (status != NC_NOERR) handle_error(status);
+
+    _bk = new float[attr_len];
+
     status = nc_get_att_float(ncid, NC_GLOBAL, "bk", _bk);
     if (status != NC_NOERR) handle_error(status);
 
@@ -215,7 +228,11 @@ void ncReader::exploreFile() {
     _lat2d = getDouble("lat");
     _time = getDouble("time");
     _time_iso = getChar("time_iso");
-    _timestring = _time_iso;
+    // R3: time_iso is char(time, nchars) without a NUL terminator; use the first record only
+    {
+        size_t nchars = (_nchars > 0) ? (size_t)_nchars : getVarSize("time_iso");
+        _timestring = string(_time_iso, strnlen(_time_iso, nchars));
+    }
 
   //cout << " _timestring:" << _timestring << endl;
 
