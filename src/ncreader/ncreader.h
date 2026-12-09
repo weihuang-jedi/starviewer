@@ -17,7 +17,7 @@ class ncReader {
     // be used in constructor
     string filename; 
     string groupName; 
-    int ncid;
+    int ncid = -1;
     int varid;
     int groupid;
     int status;
@@ -37,23 +37,23 @@ class ncReader {
     vector<string> v2d_names;
     vector<string> v3d_names;
 
-    double* _time;
-    char* _time_iso;
+    double* _time = nullptr;
+    char* _time_iso = nullptr;
     string _timestring;
 
     vector<size_t> dim_length;
 
-    double* _grid_xt;
-    double* _grid_yt;
-    double* _lon;
-    double* _lat;
-    double* _lon2d;
-    double* _lat2d;
+    double* _grid_xt = nullptr;
+    double* _grid_yt = nullptr;
+    double* _lon = nullptr;
+    double* _lat = nullptr;
+    double* _lon2d = nullptr;
+    double* _lat2d = nullptr;
 
-    float* _pfull;
-    float* _phalf;
-    float* _ak;
-    float* _bk;
+    float* _pfull = nullptr;
+    float* _phalf = nullptr;
+    float* _ak = nullptr;
+    float* _bk = nullptr;
 
     void _get_dim_info();
     void _get_var_info();
@@ -70,7 +70,7 @@ class ncReader {
     int _ntim;
     int _nfull;
     int _nhalf;
-    int _nchars;
+    int _nchars = 0;
  
   public:
     // declare constructor and deconstructor methods

@@ -7,7 +7,7 @@ The StarViewer column starts at ◐ (from source modules) and becomes ✅ only w
 |---|---|---|---|---|---|
 | UFS/FV3 Gaussian history NetCDF | ✅ `ncreader/` | ◐ via CF reader if CF-compliant | ◐ CF reader | ✅ | smoke 2026-12-08: synthetic UFS, values match netCDF4 |
 | UFS increments | ◐ `ufsincr/` | ❌ (custom) | ❌ | ✅ | |
-| EAGLE global / LAM | ◐ `eagle*/` | ◐ | ◐ | ✅ | |
+| EAGLE global / LAM | ◐ `eagle*/` (LAM synthetic smoke verified, global not yet) | ◐ | ◐ | ✅ | 2026-12-09 eval: synthetic LAM t2m min/max match netCDF4, ASan start-up clean; LAM view shows no globe/coastline (open item N2) |
 | FV3 cubed-sphere native tiles | ❌ | ◐ (plugins) | ❌ | ◐ (uxarray) | |
 | MPAS unstructured (Voronoi) | ❌ (`MPAS` enum only) | ✅ MPAS reader | ✅ MPAS | ◐ uxarray | |
 | WRF | ❌ (old `scripts/nv4wrf`) | ◐ | ✅ | ✅ | |

@@ -15,7 +15,8 @@ class NCBaseReader {
   public:
     // declare constructor and deconstructor methods
     NCBaseReader(const char*);
-    virtual ~NCBaseReader() = default;
+    // Frees _dimsize and closes the file if a subclass has not done so (R5).
+    virtual ~NCBaseReader();
  
     void handle_error(int status);
 
@@ -60,7 +61,7 @@ class NCBaseReader {
     // be used in constructor
     string filename; 
     string groupName; 
-    int ncid;
+    int ncid = -1;
     int varid;
     int groupid;
     int status;

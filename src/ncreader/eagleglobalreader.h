@@ -16,7 +16,7 @@ class EagleGlobalReader {
     // declare field or class variable filename to
     // be used in constructor
     string filename; 
-    int ncid;
+    int ncid = -1;
     int varid;
     int status;
 
@@ -29,8 +29,8 @@ class EagleGlobalReader {
     vector<string> dim_names;
     vector<size_t> dim_length;
 
-    double* _longitude;
-    double* _latitude;
+    double* _longitude = nullptr;
+    double* _latitude = nullptr;
 
     void _get_dim_info();
     void _get_var_info();

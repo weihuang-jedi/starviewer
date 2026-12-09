@@ -147,7 +147,10 @@ void Controller::set_fileNtime(int nf, int nt)
     if(_preFile != _curFile)
     {
         if(_initialized)
-            free(_value);
+        {
+            delete[] _value;
+            _value = nullptr;
+        }
 
         ncfile->select_file(nf);
 
@@ -225,7 +228,10 @@ void Controller::set2dvarname(string vn)
     _curTime = 0;
 
     if(_initialized)
-        free(_value);
+    {
+        delete[] _value;
+        _value = nullptr;
+    }
 
     _value = ncfile->getFloat(vn.c_str());
     _title = vn;
@@ -274,7 +280,10 @@ void Controller::set3dvarname(string vn)
     _curTime = 0;
 
     if(_initialized)
-        free(_value);
+    {
+        delete[] _value;
+        _value = nullptr;
+    }
 
     _value = ncfile->getFloat(vn.c_str());
     _title = vn;

@@ -13,14 +13,29 @@ NCBaseReader::NCBaseReader(const char* fname) {
   //cout << "Leave functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
 } 
  
+NCBaseReader::~NCBaseReader() {
+    delete[] _dimsize;
+    _dimsize = NULL;
+
+    // Never exit() from a destructor: only report a failing close.
+    if (ncid >= 0) {
+        int rc = nc_close(ncid);
+        ncid = -1;
+        if (rc != NC_NOERR)
+            cerr << "Warning: closing " << filename << ": " << nc_strerror(rc) << endl;
+    }
+}
+
 // static or class method to return filename of NetCDF passed-in
 string NCBaseReader::getfilename() {
   return this->filename;
 }
- 
+
 void NCBaseReader::close() {
-   // Close the file.
+   // Close the file (a second call is a no-op, see ~NCBaseReader).
+   if (ncid < 0) return;
    status = nc_close(ncid);
+   ncid = -1;
    if (status != NC_NOERR) handle_error(status);
 }
  

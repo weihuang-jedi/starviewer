@@ -168,7 +168,7 @@ void EagleGlobal2dViewer::draw()
     if(current_timelevel >= geometry->get_nt())
         return;
 
-    if((geometry->get_nlev() <= nvoptions->get_zsec()) && (0 > nvoptions->get_zsec()))
+    if((geometry->get_nlev() <= nvoptions->get_zsec()) || (0 > nvoptions->get_zsec()))
         return;
 
 #if 0
@@ -191,7 +191,8 @@ void EagleGlobal2dViewer::draw()
     pltvar = &_var[current_timelevel * _nlon * _nlat * _nlev];
 
   //cout << "\t" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
-    zcl = lister->get_zid(nvoptions->get_zsec());
+    // R13: same key as set_zid() in the display functions, k = _nlev-(zsec+1)
+    zcl = lister->get_zid(_nlev - (nvoptions->get_zsec()+1));
     ycl = lister->get_yid(nvoptions->get_ysec());
     xcl = lister->get_xid(nvoptions->get_xsec());
 
@@ -300,7 +301,7 @@ void EagleGlobal2dViewer::_sphereDisplay()
     k1 = nvoptions->get_zsec()+1;
     k = _nlev-k1;
     radius = _k2r(k);
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     zcl = glGenLists(1);
   //glNewList(zcl, GL_COMPILE);
@@ -366,7 +367,7 @@ void EagleGlobal2dViewer::_flatDisplay()
     k1 = nvoptions->get_zsec()+1;
     k = _nlev-k1;
     height = _k2h(k);
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     zcl = glGenLists(1);
   //glNewList(zcl, GL_COMPILE);
@@ -535,6 +536,9 @@ void EagleGlobal2dViewer::reset_texture1d(ColorTable *ct)
     texture1d->reset();
     texture1d->set_colors(ct->get_clen(), ct->get_cmap());
     texture1d->set_name(ct->get_name());
+
+    // Cached display lists bind the old texture: rebuild them on the next draw (R12)
+    nvoptions->set_cb(NV_STATUS_CHANGED, true);
 }
 
 void EagleGlobal2dViewer::draw_sphere_grids()
@@ -633,7 +637,7 @@ void EagleGlobal2dViewer::_sphereBump()
   //cout << "\t_varname: <" << _varname << ">, lev = " << k << endl;
 
     // sv = 1.0 / (_valmax - _valmin);
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     zcl = glGenLists(1);
   //glNewList(zcl, GL_COMPILE);
@@ -710,7 +714,7 @@ void EagleGlobal2dViewer::_flatBump()
   //cout << "\t_varname: <" << _varname << ">, lev = " << k << endl;
 
     // sv = 1.0 / (_valmax - _valmin);
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     zcl = glGenLists(1);
   //glNewList(zcl, GL_COMPILE);

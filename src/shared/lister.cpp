@@ -31,7 +31,7 @@ Lister::~Lister()
 
 void Lister::set_xid(int n, GLuint id)
 {
-    if((n >= _nx) && (n < 0))
+    if((n >= _nx) || (n < 0))
     {
 #if 0
         std::cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
@@ -56,7 +56,7 @@ void Lister::set_xid(int n, GLuint id)
 
 void Lister::set_yid(int n, GLuint id)
 {
-    if((n >= _ny) && (n < 0))
+    if((n >= _ny) || (n < 0))
     {
 #if 0
         std::cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
@@ -81,7 +81,7 @@ void Lister::set_yid(int n, GLuint id)
 
 void Lister::set_zid(int n, GLuint id)
 {
-    if((n >= _nz) && (n < 0))
+    if((n >= _nz) || (n < 0))
     {
 #if 0
         std::cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
@@ -112,7 +112,7 @@ void Lister::set_zid(int n, GLuint id)
 
 GLuint Lister::get_xid(int n)
 {
-    if((n >= _nx) && (n < 0))
+    if((n >= _nx) || (n < 0))
     {
 #if 0
         std::cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
@@ -122,12 +122,15 @@ GLuint Lister::get_xid(int n)
         return 0;
     }
 
+    if(NULL == _xid)
+        return 0;
+
     return _xid[n];
 }
 
 GLuint Lister::get_yid(int n)
 {
-    if((n >= _ny) && (n < 0))
+    if((n >= _ny) || (n < 0))
     {
 #if 0
         std::cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
@@ -137,12 +140,15 @@ GLuint Lister::get_yid(int n)
         return 0;
     }
 
+    if(NULL == _yid)
+        return 0;
+
     return _yid[n];
 }
 
 GLuint Lister::get_zid(int n)
 {
-    if((n >= _nz) && (n < 0))
+    if((n >= _nz) || (n < 0))
     {
 #if 0
         std::cout << "Functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__
@@ -151,6 +157,9 @@ GLuint Lister::get_zid(int n)
 #endif
         return 0;
     }
+
+    if(NULL == _zid)
+        return 0;
 
     return _zid[n];
 }

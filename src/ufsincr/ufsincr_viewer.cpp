@@ -217,7 +217,7 @@ void UFSINCR2dViewer::draw()
     if(current_timelevel >= 1)
         return;
 
-    if((_nlev <= nvoptions->get_zsec()) && (0 > nvoptions->get_zsec()))
+    if((_nlev <= nvoptions->get_zsec()) || (0 > nvoptions->get_zsec()))
         return;
 
     // cout << "\t" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
@@ -249,9 +249,11 @@ void UFSINCR2dViewer::draw()
     }
 
     // cout << "\t" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
-    zcl = lister->get_zid(nvoptions->get_zsec());
-    ycl = lister->get_yid(nvoptions->get_ysec());
-    xcl = lister->get_xid(nvoptions->get_xsec());
+    // R13: same key as set_zid() in the display functions, k = _nlev-(zsec+1)
+    zcl = lister->get_zid(_nlev - (nvoptions->get_zsec()+1));
+    // x/y planes are stored at slider-1 (i = xs-1, j = ys-1 in the plane functions)
+    ycl = lister->get_yid(nvoptions->get_ysec()-1);
+    xcl = lister->get_xid(nvoptions->get_xsec()-1);
 
     // cout << "\t" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
     // Set the color first
@@ -471,7 +473,7 @@ void UFSINCR2dViewer::_sphereDisplay()
     k1 = nvoptions->get_zsec()+1;
     k = _nlev-k1;
     radius = _k2r(k);
-    sv = adjust_factor / (_valmax - _valmin);
+    sv = (_valmax > _valmin) ? adjust_factor / (_valmax - _valmin) : 0.0;
 
     zcl = glGenLists(1);
   //glNewList(zcl, GL_COMPILE);
@@ -548,7 +550,7 @@ void UFSINCR2dViewer::_flatDisplay()
     k1 = nvoptions->get_zsec()+1;
     k = _nlev-k1;
     height = _k2h(k);
-    sv = adjust_factor / (_valmax - _valmin);
+    sv = (_valmax > _valmin) ? adjust_factor / (_valmax - _valmin) : 0.0;
 
     zcl = glGenLists(1);
   //glNewList(zcl, GL_COMPILE);
@@ -721,6 +723,9 @@ void UFSINCR2dViewer::reset_texture1d(ColorTable *ct)
     texture1d->reset();
     texture1d->set_colors(ct->get_clen(), ct->get_cmap());
     texture1d->set_name(ct->get_name());
+
+    // Cached display lists bind the old texture: rebuild them on the next draw (R12)
+    nvoptions->set_cb(NV_STATUS_CHANGED, true);
 }
 
 void UFSINCR2dViewer::draw_sphere_grids()
@@ -819,7 +824,7 @@ void UFSINCR2dViewer::_display_Yflat_plane(int ys)
     for(k = 0; k < _nlev; ++k)
         height[k] = _k2h(k);
 
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     ycl = glGenLists(1);
   //glNewList(ycl, GL_COMPILE);
@@ -875,7 +880,7 @@ void UFSINCR2dViewer::_sphereXplane(int xs)
     for(k = 0; k < _nlev; ++k)
         radius[k] = _k2r(k);
 
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     xcl = glGenLists(1);
   //glNewList(xcl, GL_COMPILE);
@@ -933,7 +938,7 @@ void UFSINCR2dViewer::_sphereYplane(int ys)
     for(k = 0; k < _nlev; ++k)
         radius[k] = _k2r(k);
 
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     ycl = glGenLists(1);
   //glNewList(ycl, GL_COMPILE);
@@ -998,7 +1003,7 @@ void UFSINCR2dViewer::_display_Xflat_plane(int xs)
     for(k = 0; k < _nlev; ++k)
         height[k] = _k2h(k);
 
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     xcl = glGenLists(1);
   //glNewList(xcl, GL_COMPILE);
@@ -1150,7 +1155,7 @@ void UFSINCR2dViewer::_flatBump()
   //cout << "\t_varname: <" << _varname << ">, lev = " << k << endl;
 
     // sv = 1.0 / (_valmax - _valmin);
-    sv = adjust_factor / (_valmax - _valmin);
+    sv = (_valmax > _valmin) ? adjust_factor / (_valmax - _valmin) : 0.0;
 
     zcl = glGenLists(1);
   //glNewList(zcl, GL_COMPILE);

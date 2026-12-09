@@ -33,10 +33,10 @@ class UFSIncrementReader : public NCBaseReader
     void get_var_info() override;
 
   protected:
-    double* _xaxis_1;
-    double* _yaxis_1;
-    double* _zaxis_1;
-    double* _Time;
+    double* _xaxis_1 = nullptr;
+    double* _yaxis_1 = nullptr;
+    double* _zaxis_1 = nullptr;
+    double* _Time = nullptr;
 
     int _nx;
     int _ny;

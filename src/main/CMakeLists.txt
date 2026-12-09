@@ -14,6 +14,10 @@ find_package(Qt5OpenGL REQUIRED)
 # Specifically look for the GLU library file
 find_library(GLU_LIBRARY NAMES GLU glu)
 
+# GL itself: bld.sh / sv-container.sh also pass -lOpenGL -lGL -lGLU in CMAKE_EXE_LINKER_FLAGS,
+# but a bare "cmake -S src -B <dir>" (sanitizer/test builds) needs it on the link line.
+find_package(OpenGL REQUIRED)
+
 # Manually search for the directory containing GL/glu.h
 #find_path(GLU_INCLUDE_DIR NAMES GL/glu.h
 #    PATHS /apps/spack-managed/gcc-11.3.1/mesa-glu-9.0.2-jt4lynuhi3xlsnsm6v77irx4g2dxujui/include
@@ -130,6 +134,10 @@ target_link_libraries(starviewer PRIVATE
     # 6. Qt Framework
     Qt5::Widgets
     Qt5::OpenGL
+
+    # 6b. OpenGL / GLU (see find_package(OpenGL) above)
+    OpenGL::GL
+    ${GLU_LIBRARY}
 )
 
 # 7. Add the Multiple Definition Flag

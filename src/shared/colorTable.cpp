@@ -228,23 +228,26 @@ void ColorTable::get_file_contents(const char *cn)
     _clen = 0;
     for(k = 0; k < strvector.size(); ++k)
     {
-        strcpy(cstr, strvector[k].c_str());
+        snprintf(cstr, sizeof(cstr), "%s", strvector[k].c_str());
 
         // cout << "Line " << k << ": <" << cstr << ">" << endl;
 
+        // Only the leading (up to 4) tokens matter; header/comment lines in
+        // several colormaps have more, which used to overflow carr.
         n = 0;
-        pstr = strtok(cstr, " \t");
-        while(NULL != pstr)
+        pstr = strtok(cstr, " \t\r");
+        while((NULL != pstr) && (n < 4))
         {
-            strcpy(carr[n], pstr);
+            snprintf(carr[n], sizeof(carr[n]), "%s", pstr);
 
-            pstr = strtok(NULL, " \t");
+            pstr = strtok(NULL, " \t\r");
 
             ++n;
         }
 
+        // _cmap holds 3 values (RGB) per line; never store more than that.
         m = 0;
-        for(i = 0; i < n; ++i)
+        for(i = 0; (i < n) && (m < 3); ++i)
         {
             if((! isdigit(carr[i][0])) && ('.' != carr[i][0]))
             {
