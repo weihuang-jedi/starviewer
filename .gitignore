@@ -25,3 +25,8 @@ install
 #removed.colormaps
 log.nv
 
+
+# harness outputs
+harness/out/
+harness/testdata/
+harness/container/*.sif
