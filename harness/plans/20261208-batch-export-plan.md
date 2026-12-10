@@ -2,6 +2,8 @@
 
 Date: 2026-12-08. Planner: sv-planner. No prior eval reports exist (`harness/reports/` is empty).
 
+> **Revision 2026-12-09:** refreshed against `develop` after review Phase A (PR #10, commit a2ddcd8). See the "Revision 2026-12-09" section at the end for finding/task status, the folded-in Phase A criteria (T6) and the EAGLE batch task (T7). The original text below is kept unchanged as history; where they disagree, the revision wins.
+
 ## 1. Summary
 
 **Goal.** Add a non-interactive batch mode that loads the YAML config, selects a variable, level and time,
@@ -273,3 +275,194 @@ GUI-free like ParaView EGL). #2 save/restore view (partly: the YAML `batch:`/`vi
 - `CHANGELOG.md`: Added batch mode, `-help`; Fixed F1, F2, F5–F9, F12, F16; Changed: unknown model is now an error.
 - Known limitations to state: needs an X server (Xvfb), UFS only verified, single time level, `set3dvarname` still needs `ugrd`/`vgrd` (F10),
   and `ncReader` still `exit(-1)`s on missing attributes (idea #8).
+
+---
+
+## Revision 2026-12-09 (Planner, after review Phase A)
+
+Inputs: `harness/reports/20261209-review-phaseA-eval.md` (verdict PASS, 5 criteria BLOCKED on this plan),
+`harness/plans/20261209-review-plan.md` (Phase A T1/T2/T4/T5 + Generator log), code at `9aa49bf` on `harness/batch-export`.
+**Nothing from this plan (B-T1..B-T5) has been implemented yet**: `src/main/main.cpp` is unchanged (no `-help`, `argv[n]` past the end,
+`app.exec()` ignored), `src/main/mainwindow.cpp:11,22` still allocates `NVOptions` twice, the `BaseTranslator` constructor still leaves
+`earth/coastline/windvector/...` uninitialised. Phase A did land some findings of this plan, listed below.
+
+### R.1 Environment changes (apply to every acceptance criterion above)
+- Runtime: Docker image `starviewer:sif-test` (`SV_RUNTIME=docker`), Qt 5.15.3, GCC 11.4, Mesa llvmpipe 23.2.1 under Xvfb.
+- **No `ncdump` in the image.** Use `$SV stats <nc> <var> [lev]` (python `field_stats.py`) or `$SV exec 'python3 -c "import netCDF4 ..."'` for headers and
+  for writing derived test files (A5.4, const2d, nohgt). Every `ncdump` mention in this plan means "python netCDF4".
+- ASan build (from review T1): `$SV exec 'cmake -S src -B build-asan -DSV_SANITIZE=ON -DSV_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build-asan -j8 && ctest --test-dir build-asan --output-on-failure'`
+  → executable `build-asan/main/starviewer`. ASan helper for batch runs:
+  `BA='mkdir -p harness/out/batch; ASAN_OPTIONS=detect_leaks=0:abort_on_error=0 UBSAN_OPTIONS=print_stacktrace=1 LIBGL_ALWAYS_SOFTWARE=1 QT_X11_NO_MITSHM=1 xvfb-run -a -s "-screen 0 1600x1000x24" build-asan/main/starviewer'`.
+  `detect_leaks=0` for pass/fail (leaks in Qt/Mesa and known leaks such as F10/F20 would otherwise set rc 23); a separate `detect_leaks=1` run is informational only.
+- **colorTable N1 is fixed** (`src/shared/colorTable.cpp` token loop bounded; eval: ASan start-up clean for UFS and EAGLE-LAM, 21/21 colormaps parse identically).
+  So ASan batch runs are no longer blocked by start-up; this plan is the only remaining blocker for review A2.2/A4.2.
+- Low host memory killed a second parallel build during the last eval. Evaluator: build default and ASan trees **sequentially**, `-j4` if needed.
+
+### R.2 Finding status (F1–F20)
+
+| id | status | evidence / note |
+|---|---|---|
+| F1, F2, F3, F4 | open | `src/main/main.cpp:7,15-16,30,55` unchanged → T1 |
+| F5 | open | `src/main/mainwindow.cpp:11` and `:22` both `new NVOptions()`; `yamlHandler` local at `:19`, never deleted → T5 |
+| F6 | open | `translator` uninitialised; `_setup()` `default: mpidemo()` at `mainwindow.cpp:157-158` → T5 |
+| F7 | open | `BaseTranslator::BaseTranslator` (`basetranslator.cpp:21-73`) sets only `locator/light` to `nullptr`; destructor `:75-83` deletes `earth/coastline/windvector` → T5 (now **P0**, needed for R.4 clean exit) |
+| F8 | **done (review T4)** | `src/ufs/ufs_controller.cpp:140,171,202,297` are `delete[] _value`; review A4.1 `grep -rnE 'free\((_value\|u\|v\|lon\|lat\|_xGrid\|_yGrid)\)' src` → empty (eval PASS). Also done for `control/controller.cpp`, `eagle*/…_controller.cpp` (R9/R10). T5 item 4 is dropped |
+| F9 | open | `ufs_controller.cpp:97` hard-codes `hgtsfc`, `ufs_translator.cpp:90` `pressfc` → T5 |
+| F10 | open, out of scope | `ufs_controller.cpp:228-229` still reads `ugrd`/`vgrd` unconditionally on every `set3dvarname` |
+| F11 | open | no `drawn_level()` helper; `k = _nlev-k1` repeated at `ufs_viewer.cpp:304-305, 363-364, 875-876, 951-952`, and the R13 list key at `:165` → T3 must use one helper for all five |
+| F12 | **done (review T5/R11)** | `src/ufs/ufs_viewer.cpp:141` is now `(nlev <= zsec) \|\| (0 > zsec)`; same fix in ufsincr/eagle/eagleglobal viewers |
+| F13 | open | `float total` at `ufs_viewer.cpp:446,495` → T3 slice stats in `double` (do not change colour range) |
+| F14 | open | `SaveImage` at `basetranslator.cpp:519-532` unchanged → T2 adds its own capture path |
+| F15 | open (note) | unchanged |
+| F16 | open | `throw(errno)` in `colorTable.cpp:106,144,198`; no try/catch in `main` → T5 |
+| F17, F18 | open, out of scope | review T6/T7 own these (R16/R17) |
+| F19 | open, out of scope | review T9 |
+| F20 | open | `controlWidget.cpp:201,214` → T3 must `delete[]` or use the controller vector |
+
+Related Phase A changes the Generator must respect:
+- **R12/R13 display-list cache:** `NV_STATUS_CHANGED` is cleared in `BaseTranslator::paintGL` after `save_status()`; list keys are `_nlev-(zsec+1)`.
+  So a batch level/var change must go through the normal setters (`setValueZ`, `select2dVar/select3dVar`), which set the flag, before `renderToImage`.
+  Calling `updateGL()` directly after poking `nvoptions->set_zsec()` would render a stale cached list. A5.3 (review) tests exactly this.
+- **R14 `inv_range()`** (`src/shared/util.h`) returns 0 for range ≤ 0, so a constant field no longer divides by zero (review A5.4).
+- **EAGLE-LAM ownership:** `~EAGLELAM_Geometry` owns `lon/lat`; `unset_vector()` releases only `u/v`. Do not "fix" these back.
+- `MPITranslator::paintGL` does not clear `NV_STATUS_CHANGED` (eval issue 4). Harmless for batch; out of scope.
+
+### R.3 Task status and order (revised)
+
+Order: **T1 → T2 → T5 → T3 → T6 → T4 → T7.** T5 moves before T3 because the clean batch exit (R.4) needs F6/F7 and T6 needs both.
+`smoke_test.sh:26` switches to batch as soon as `-help` prints `-batch`, so T1 and T2 must land in the same Generator pass or T1 must
+not print `-batch` until T2 is in (preferred: one pass for T1+T2, ~350 lines).
+
+| ID | prio | title | status |
+|---|---|---|---|
+| T1 | P0 | CLI parsing, `-help`, exit codes (F1–F4) | open |
+| T2 | P0 | BatchRunner: render default view, validate, save PNG, `BATCH` line, exit | open (+ R.4 amendment) |
+| T5 | P0 | Robustness: unknown model, BaseTranslator init, NVOptions/yamlHandler, default var, exceptions, empty data list | open, item 4 (F8) **done** |
+| T3 | P0 | `-var/-level/-time/-colormap` selection and double-precision slice stats (UFS) | open, F12 part **done** |
+| T6 | P0 | Close review Phase A blocked criteria: ASan batch, clean-exit destructors, `SV_DEBUG_LEVEL_SEQUENCE`, const2d | new |
+| T4 | P1 | YAML `batch:` section, view toggles, relative-path example config | open |
+| T7 | P1 | Generic batch path for EAGLE-LAM/EAGLE-global + test YAMLs + LAM visual criterion (N2 triage) | new |
+
+### R.4 Amendments to existing tasks
+
+**T2 (amend item 4).** Replace "do not delete `mainwindow`" with: `main` owns `mainwindow` (`std::unique_ptr` or explicit delete) and,
+in batch mode, deletes it after `app.exec()` returns and before `main` returns, then prints `batch: shutdown complete` to **stderr**.
+If T5 has not landed in the same pass, guard the delete behind T5 and note it in the Generator log. GUI mode: also delete it (same path), but
+the GUI has no Quit action; adding `File → Quit (Ctrl+Q)` → `qApp->quit()` is allowed (≤ 10 lines) so a GUI run can exit cleanly too (eval issue 3).
+Ownership warning for the Generator: `display` is the central widget and the translator is reparented into it by `DisplayWidget::set_translator`
+(check this); `ModelParser::cleanup()` also `delete`s the translator but is never called. Delete exactly once: either via the Qt parent
+or via `cleanup()`, never both. `controlPanel` (top-level, holds the sliders the translator points to) must be deleted **after** the translator.
+Order in `~MainWindow`: translator owner (display / parser) → `controlPanel` → `colorTable`, `light`, `locator`, `nvoptions`, `yamlHandler`.
+
+**T2 acceptance additions.**
+- A2.8 Clean exit: A2.3 stderr ends with `batch: shutdown complete`; rc 0. With `SV_DEBUG_SHUTDOWN=1` (env, read once in `main`, stderr only),
+  the controller destructors print `shutdown: ~UFSController` (UFS) / `shutdown: ~EAGLELAM_Controller` (T7); the line must appear.
+  (The trace is one `if (getenv("SV_DEBUG_SHUTDOWN")) cerr << ...` per controller destructor; no other behaviour change.)
+
+**T3 (amend item 2).** `drawn_level()` must also replace the R13 list key at `ufs_viewer.cpp:165`, so cache key and drawing share the formula.
+`batch_set_level` goes through `setValueZ` (sets `NV_STATUS_CHANGED`), not `nvoptions->set_zsec` directly.
+
+**T5 (amend).** Item 4 (F8) is done; skip it. Add item 8: `~MainWindow` deletes `yamlHandler` (member now) and never double-deletes the translator (see T2 note).
+A5.1 additionally: ASan `ctest` still passes (`100% tests passed`, 2 tests).
+
+### R.5 New task T6: close review Phase A criteria blocked on batch (P0)
+
+- **Files:** `src/main/batchrunner.{h,cpp}` (sequence hook), `src/main/main.cpp` (shutdown trace), `src/ufs/ufs_controller.cpp`,
+  `src/eaglelam/eaglelam_controller.cpp`, `src/eagle/eagle_controller.cpp`, `src/eagleglobal/eagleglobal_controller.cpp` (one `SV_DEBUG_SHUTDOWN` trace line each). ≈ 120 lines.
+- **Change.**
+  1. `SV_DEBUG_LEVEL_SEQUENCE="k1,k2,..."` (env, read **only** in batch mode, ignored with a stderr warning otherwise). After var selection,
+     for each `k_i`: `batch_set_level(k_i)` → `renderToImage` → validate → save to `<stem>-<k_i><rep><ext>` where `<stem>/<ext>` come from `-o`
+     and `<rep>` is empty for the first occurrence of `k_i`, `b` for the second, `c` for the third (so `0,31,0` → `seq-0.png`, `seq-31.png`, `seq-0b.png`).
+     One `BATCH` line per frame (debug mode only; normal mode keeps exactly one). Same process and GL context throughout; the `-o` file itself is not written.
+     Any invalid level → rc 3 before rendering anything.
+  2. `SV_DEBUG_SHUTDOWN` trace lines (see A2.8) in the four controller destructors.
+- **Acceptance (container)** — these are the review-plan criteria, renumbered; the Evaluator also records them under their review IDs:
+  - A6.1 (= review **A2.2**) `$SV exec "$BA -yaml harness/testdata/ufs-synth-config.yaml -batch -o harness/out/batch/asan-ufs.png 2>harness/out/batch/asan-ufs.err; echo rc=\$?"` → rc 0;
+    `grep -c 'ERROR: AddressSanitizer\|runtime error:' harness/out/batch/asan-ufs.err` = 0; stderr contains `batch: shutdown complete`;
+    `compare -metric AE` vs the non-ASan A2.3 image ≤ 0.1 % of pixels (786 for 1024×768).
+  - A6.2 (= review **R9/R10 runtime**, eval issue 3) Same as A6.1 with `SV_DEBUG_SHUTDOWN=1`: stderr contains `shutdown: ~UFSController` **before** `batch: shutdown complete`, and no ASan report. This is the first runtime coverage of the Phase A controller-destructor fixes.
+  - A6.3 (= review **A5.2**) `-var tmp -level 0` and `-var tmp -level 31` (non-ASan `$B`): BATCH stats equal §4 rows (rel 1e-6 min/max, 1e-5 mean) and the two PNGs differ by AE > 1 %.
+  - A6.4 (= review **A5.3**, stale-cache) `$SV exec "SV_DEBUG_LEVEL_SEQUENCE=0,31,0 $B -batch -var tmp -o harness/out/batch/seq.png; echo rc=\$?"` → rc 0, three BATCH lines
+    (levels 0, 31, 0 with the §4 stats), files `seq-0.png`, `seq-31.png`, `seq-0b.png`. `compare -metric AE seq-0.png seq-0b.png` = 0 and `seq-0.png` vs `seq-31.png` > 1 %.
+    **Reject** if `seq-0b.png` equals `seq-31.png` (stale display list). Repeat once under `$BA`: no ASan report.
+  - A6.5 (= review **A5.4**) Evaluator writes `harness/out/batch/const.nc` (copy of `ufs_synth.nc` plus 2-D `const2d`=5.0 float32 with the same dims/attrs as `tmp2m`, via python netCDF4) and a YAML pointing at it;
+    `-var const2d` → no crash, no ASan report under `$BA`; either rc 0 with `min=5 max=5 mean=5`, or rc 4 with stderr `uniform image`. No `nan`/`inf` in min/max.
+  - A6.6 `$SV exec "SV_DEBUG_LEVEL_SEQUENCE=0,40 $B -batch -var tmp -o harness/out/batch/bad.png; echo rc=\$?"` → rc 3, no files `bad-*.png` written. Without `-batch` the variable is ignored (GUI unaffected; manual check like A3.9).
+- **Risk:** medium. Stale-cache bugs (R12/R13) are what A6.4 is designed to catch; a failure here is a real finding against review T5, not a test problem.
+
+### R.6 New task T7: EAGLE-LAM / EAGLE-global batch via the generic path (P1)
+
+- **Files:** `harness/scripts/make_test_data.py` (also write `harness/testdata/eaglelam-synth-config.yaml` and `eagleglobal-synth-config.yaml`,
+  relative paths, modelled on `harness/out/20261209-review/eaglelam-synth-config.yaml`), and only if needed the EAGLE translators'
+  `get_ndvNames`/`get_minval` so the BaseTranslator generic batch defaults (T3 item 1) work. ≈ 100 lines. No EAGLE rendering changes.
+- **Change.** Batch for `eaglelam`/`eagleglobal` uses the generic default implementation (var by name, default level, `mean=nan`, `range_*` = colour range).
+  N2 (LAM shows a thin strip, no globe/coastlines) is **triaged, not fixed** here: the Evaluator records the batch image; the fix goes to a later plan.
+- **Acceptance (container):**
+  - A7.1 (= review **A4.2**) `$SV exec "$BA -yaml harness/testdata/eaglelam-synth-config.yaml -batch -o harness/out/batch/asan-lam.png 2>harness/out/batch/asan-lam.err; echo rc=\$?"`
+    → no `alloc-dealloc-mismatch`, `double-free`, `heap-use-after-free` or other `ERROR: AddressSanitizer`; with `SV_DEBUG_SHUTDOWN=1`, `shutdown: ~EAGLELAM_Controller` appears.
+    rc 0 expected; rc 4 (`uniform image`) is acceptable only because of N2 and must be noted.
+  - A7.2 BATCH `var=t2m` `min=279.210541 max=298.975281` within rel 1e-6 of `$SV stats harness/testdata/eagle_lam_synth.nc t2m` (279.2105407714844 / 298.97528076171875).
+  - A7.3 `eagleglobal-synth-config.yaml` batch → rc 0, `min/max` vs `$SV stats harness/testdata/eagle_global_synth.nc t2m` (249.920654296875 / 304.0), no ASan report under `$BA`.
+  - A7.4 N2 visual (record, not pass/fail): describe the LAM image (globe/coastlines present? domain extent in px). Compare with a `HEAD~1`
+    (pre-Phase-A) batch-less GUI screenshot only if the host has memory; otherwise state "not compared".
+  - A7.5 `grep -nE '/scratch|/work' harness/testdata/*.yaml` → empty.
+
+### R.7 Checks (additions to §4)
+| file / var | level | min | max | mean | task |
+|---|---|---|---|---|---|
+| eagle_lam_synth.nc t2m | – | 279.2105407714844 | 298.97528076171875 | 288.286376953125 | T7 (mean not reported by generic path) |
+| eagle_global_synth.nc t2m | – | 249.920654296875 | 304.0 | 274.6575342465753 | T7 |
+| const.nc const2d (Evaluator-made) | – | 5 | 5 | 5 | T6 |
+| tmp sequence 0,31,0 | 0/31/0 | §4 rows | | | T6 stale-cache |
+
+Sanitizer: ASan `ctest` clean after every task; zero ASan/UBSan error reports in A6.1, A6.2, A6.4, A6.5, A7.1, A7.3.
+
+### R.8 Doc impact (additions to §5)
+- `harness/README.md`: `$BA` ASan batch helper, `SV_DEBUG_LEVEL_SEQUENCE`, `SV_DEBUG_SHUTDOWN` (debug-only, batch-only), "no ncdump: use `$SV stats`/python netCDF4".
+- `harness/eval/feature-matrix.md`: EAGLE global/LAM row gets batch evidence (T7) and N2 status.
+- `CHANGELOG.md`: Fixed list drops F8/F12 (already released in Phase A); add "clean shutdown in batch mode (controller destructors now run)".
+- Review plan `harness/plans/20261209-review-plan.md`: Evaluator marks A2.2, A4.2, A5.2–A5.4 with the T6/T7 results (Documenter cross-links; no plan rewrite).
+
+---
+
+## Generator log (2026-12-09)
+
+Branch `harness/batch-export`, nothing committed. Runtime: Docker `starviewer:sif-test` (`SV_RUNTIME=docker`).
+Order followed: T1+T2 (one pass) → T5 → T3 → T6 → T4 → T7. Default and ASan trees were built **one after the other**, never at the same time (ASan with `-j4`).
+Every task was checked with `harness/scripts/sv-container.sh build`, which ended with `BUILD OK` and 0 warnings each time.
+Final state: default build `BUILD OK` with 0 `warning:` lines. ASan build OK, and `ctest --test-dir build-asan` gives `100% tests passed, 0 tests failed out of 2`.
+
+| task | status | files | notes |
+|---|---|---|---|
+| T1 | done | `src/main/main.cpp`, new `src/main/batchoptions.{h,cpp}`, `src/main/CMakeLists.txt` | `-help` is handled before `QApplication` exists. All arguments are parsed **before** `QApplication`, so A1.3/A1.4 give rc 2 even with no X server. Qt's own options (`-platform`, `-display`, …) are skipped. Exit codes come from `enum BatchExitCode`. In GUI mode "Unprocessed" now goes to stderr. F1–F4 fixed (the `QSurfaceFormat` code was removed and a comment explains why). |
+| T2 | done | new `src/main/batchrunner.{h,cpp}`, `main.cpp`, `mainwindow.{h,cpp}`, `src/translator/basetranslator.{h,cpp}` | `renderToImage()`: reads the frame buffer with auto-swap off, falls back to a window grab. Every run so far used `grab=fb`, and the QPainter label appears in the PNG. R.4: `main` owns `MainWindow` through `unique_ptr`, deletes it after `app.exec()`, and prints `batch: shutdown complete` on stderr. GUI mode has File → Quit (Ctrl+Q). In batch mode `std::cout` is redirected to stderr, so stdout carries only the BATCH lines. |
+| T5 | done (item 4 skipped, F8 was already done) | `mainwindow.{h,cpp}`, `basetranslator.cpp`, `src/ufs/ufs_controller.cpp`, `src/ufs/ufs_translator.cpp`, `main.cpp` | F5, F6 (`SVUsageError` → rc 2, `QMessageBox` in GUI mode, the `default: mpidemo()` fallback is removed), F7, F9, F16 (try/catch in `main` and in `BatchRunner::run`), empty `input.data` → rc 3, missing YAML → rc 3. `~MainWindow` deletion order: `display` (which owns the translator) → `controlPanel` → `colorTable`/`light`/`locator`/`nvoptions`/`yamlHandler`. `ModelParser::cleanup()` is never called, so the translator is deleted exactly once. |
+| T3 | done | `basetranslator.{h,cpp}` (virtual `batch_*` API), `ufs_translator.{h,cpp}`, `ufs_controller.h`, `ufs_viewer.{h,cpp}`, `batchrunner.cpp` | `drawn_level()` replaces all 5 places that used `_nlev-(zsec+1)`, including the R13 list key. `batch_set_level` goes through `setValueZ`. Slice stats are accumulated in `double` and skip NaN. Colormap names are checked against `$STARVIEWERHOME/colormaps/<n>.rgb`. |
+| T6 | done | `batchrunner.{h,cpp}`, `main.cpp`, `ufs/ufs_controller.cpp`, `eaglelam/eaglelam_controller.cpp`, `eagle/eagle_controller.cpp`, `eagleglobal/eagleglobal_controller.cpp` | `SV_DEBUG_LEVEL_SEQUENCE` checks every level before it renders anything. In GUI mode it is ignored with a warning. `SV_DEBUG_SHUTDOWN` adds one trace line in each of the 4 controller destructors. |
+| T4 | done | `batchoptions.cpp` (`merge_yaml_batch`), `main.cpp`, `batchrunner.cpp`, new `yamlfiles/ufs-batch-example.yaml` | The `batch:` reader is in `batchoptions.cpp` and uses yaml-cpp directly, **not** new `YAMLHandler` getters. Reason: `yamlhandler.h` is included through `basetranslator.h`, so changing it forces a full rebuild, and the behaviour is the same (optional keys, no throw when a key is absent, wrong type → rc 2, unknown key → warning). |
+| T7 | done (N2 recorded, not fixed) | `harness/scripts/make_test_data.py`, `src/eagleglobal/eagleglobal_translator.cpp`, `src/eagleglobal/eagleglobal_geometry.cpp`, `src/eagle/eagle_geometry.cpp` | `make_test_data.py` writes all three `harness/testdata/*-synth-config.yaml` with **relative** paths, so A7.5 grep finds nothing. The UFS YAML also changed from `/work/starviewer/...` to relative paths. `$SV testdata` was run again. |
+
+### Fixes outside the plan's file list (needed for a clean exit / no ASan report)
+- `src/ufs/ufs_geometry.cpp`: `~UFSGeometry` deleted `_lon/_lat/_lev`, which belong to `ncReader` (double free, `double free or corruption` on the first batch exit). It no longer deletes them.
+- `src/eagleglobal/eagleglobal_geometry.cpp`, `src/eagle/eagle_geometry.cpp`: same double free of `_longitude/_latitude`, which belong to the reader. `_set_default()`, called only from the constructor, deleted uninitialised pointers (`_lon2d`, …); it now only sets them to NULL. EAGLE (non-global) is fixed the same way but **not run**, because there is no test data.
+- `src/eagleglobal/eagleglobal_translator.cpp`: `get_ndv()` counted every NetCDF variable while `get_ndvNames()` returns only the data variables. `ControlWidget::_setup_variables` read past the end and segfaulted at start-up, in GUI mode too. `get_ndv()` now returns the `get_varlist()` size, the same as eaglelam.
+- `src/translator/basetranslator.cpp` `_set_current_time()`: dereferenced `_nTimes == NULL` for UFS. `-time 0` segfaulted, and so did the GUI time slider. It now returns early.
+- `src/ufs/ufs_viewer.cpp`: `~UFS2dViewer` checks `locator` for null. `src/ufs/ufs_controller.cpp`: `setup()` sets `_initialized = true`, so the first array is released on the next variable change.
+- Watchdog: a detached `std::thread` (`sleep` → message → `_exit(5)`), not a `QTimer`. It also fires when the GUI thread is stuck inside GL or a nested event loop.
+
+### Results observed by the Generator (Evaluator must re-run them)
+- A1.2–A1.6: rc 0 / 2 / 2 / 6 (with the hint) / 2.
+- A2.2 `SMOKE PASS`, and the log has the BATCH line. A2.3 `min=99245.2891 max=102124.359`. Sizes 1024x768 and 800x600. A2.5 AE = 0. Wall time about 3 s. A2.7: globe, coastlines, `pressfc` label, `grab=fb`.
+- §4 table: every row matches (for example tmp L0 `161.594376/201.571487/181.596235`, L31 `258.449982/298.427124/278.451861`, spfh L31 max `0.0196822993`, hgtsfc mean `607.574396`).
+- A3.6: rc 3, list `pressfc, tmp2m, hgtsfc, tmp, ugrd, vgrd, spfh, dpres, delz`, and no NetCDF error. A3.7: rc 3 / 3 / 0 + warning. A3.8: rc 0 with a different PNG / rc 3. A3.9 GUI: rc 124.
+- A4.1: `var=tmp level=10`, stats equal `$SV stats … tmp 10`. A4.2: the CLI wins. A4.3: flat map, corner pixel `srgb(255,255,255)`. A4.4: grep finds nothing.
+- A5.2 rc 2 `Unknown model 'nosuch'`. A5.3 rc 3 (empty data list and missing YAML). A5.4 file without hgtsfc: rc 0. A5.5 rc 3 with the hint.
+- A6.1/A6.2 (ASan): rc 0, 0 reports, `shutdown: ~UFSController` comes before `batch: shutdown complete`, AE against non-ASan = 0. A6.4: 3 BATCH lines, `seq-0` vs `seq-0b` AE = 0, `seq-0` vs `seq-31` AE = 585284; also clean under ASan. A6.5 const2d: rc 0 `min=5 max=5 mean=5`, ASan clean. A6.6: rc 3, no files written.
+- A7.1 LAM (ASan): rc 0, 0 reports, `shutdown: ~EAGLELAM_Controller`. A7.2 `min=279.210541 max=298.975281`. A7.3 global (ASan): rc 0 `249.920654/304`, 0 reports. A7.4 N2: a small rainbow strip at about x 250–345, y 160–255 on black. No globe and no coastlines. Not compared with HEAD~1.
+
+### Notes for the Evaluator
+- `xvfb-run` (Debian) runs the program with `2>&1`, so **stderr is merged into stdout** inside `$B`/`$BA`. Use `grep '^BATCH '` (the program itself writes only BATCH lines to stdout), or run `Xvfb` + `DISPLAY` by hand to keep the streams apart.
+- A3.4 text is wrong about the radius: `_k2r(k) = 1 + 0.5*(nlev-k)/nlev`, so level 0 (top) is drawn with the **larger** radius.
+- Flat view with a white background: the colour bar comes out black and the map colours look washed out (an existing lighting/texture state issue, not introduced here, not fixed).
+- `harness/testdata/` was regenerated (the YAMLs now use relative paths). It is not tracked by git.
+- Scratch inputs the Generator used are in `harness/out/gen/` (bad-model/empty/nohgt/const YAMLs, plus `mknohgt.py` / `mkconst.py`). The Evaluator should make its own copies.

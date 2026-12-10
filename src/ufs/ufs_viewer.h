@@ -63,6 +63,9 @@ class UFS2dViewer : public QGLWidget
         float get_minval() { return _valmin; };
         float get_maxval() { return _valmax; };
 
+        int drawn_level();
+        bool slice_stats(double& mn, double& mx, double& mean);
+
     protected:
         ColorTable* colorTable;
         UFSGeometry* geometry;

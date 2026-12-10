@@ -2,6 +2,8 @@
 
 #include <vector>
 #include <memory>
+#include <cmath>
+#include <limits>
 
 #include "ufs_viewer.h"
 
@@ -43,7 +45,8 @@ UFS2dViewer::UFS2dViewer(ColorTable *ct, ColorTable *wvct, NVOptions* opt, Earth
 
 UFS2dViewer::~UFS2dViewer()
 {
-    locator->turnOff();
+    if(locator)
+        locator->turnOff();
 
     delete lister;
     delete texture1d;
@@ -161,8 +164,8 @@ void UFS2dViewer::draw()
     pltvar = &_var[current_timelevel * _nlon * _nlat * _nlev];
 
   //cout << "\t" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
-    // R13: same key as set_zid() in the display functions, k = _nlev-(zsec+1)
-    zcl = lister->get_zid(_nlev - (nvoptions->get_zsec()+1));
+    // R13/F11: same key as set_zid() in the display functions (drawn_level())
+    zcl = lister->get_zid(drawn_level());
     // x/y planes are stored at slider-1 (i = xs-1, j = ys-1 in the plane functions)
     ycl = lister->get_yid(nvoptions->get_ysec()-1);
     xcl = lister->get_xid(nvoptions->get_xsec()-1);
@@ -294,15 +297,14 @@ void UFS2dViewer::_lonlat2xyz_texture(double lon, double lat,
 
 void UFS2dViewer::_sphereDisplay()
 {
-    int i, j, k, k1;
+    int i, j, k;
     size_t mpos, npos;
 
     double sv = 1.0;
     double fact;
     double radius = 1.001;
 
-    k1 = nvoptions->get_zsec()+1;
-    k = _nlev-k1;
+    k = drawn_level();   // F11: one formula for drawing, cache key and batch stats
     radius = _k2r(k);
     sv = inv_range(_valmin, _valmax);
 
@@ -354,14 +356,13 @@ void UFS2dViewer::_sphereDisplay()
 
 void UFS2dViewer::_flatDisplay()
 {
-    int i, j, k, k1;
+    int i, j, k;
     size_t mpos, npos;
     double sv = 1.0;
     double fact;
     double height = 0.0;
 
-    k1 = nvoptions->get_zsec()+1;
-    k = _nlev-k1;
+    k = drawn_level();   // F11: one formula for drawing, cache key and batch stats
     height = _k2h(k);
     sv = inv_range(_valmin, _valmax);
 
@@ -864,7 +865,7 @@ void UFS2dViewer::_display_Xflat_plane(int xs)
 
 void UFS2dViewer::_sphereBump()
 {
-    int i, j, k, k1;
+    int i, j, k;
     size_t mpos, npos;
     double sv = 1.0;
     double alpha, fact;
@@ -872,8 +873,7 @@ void UFS2dViewer::_sphereBump()
     double magnifier = 0.125;
     double radius = 1.0;
 
-    k1 = nvoptions->get_zsec()+1;
-    k = _nlev-k1;
+    k = drawn_level();   // F11: one formula for drawing, cache key and batch stats
   //cout << "\n" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
   //cout << "\t_varname: <" << _varname << ">, lev = " << k << endl;
 
@@ -940,7 +940,7 @@ void UFS2dViewer::_sphereBump()
 
 void UFS2dViewer::_flatBump()
 {
-    int i, j, k, k1;
+    int i, j, k;
     size_t mpos, npos;
     double sv = 1.0;
     double alpha, fact;
@@ -948,8 +948,7 @@ void UFS2dViewer::_flatBump()
     double magnifier = 0.125;
     double rlat;
 
-    k1 = nvoptions->get_zsec()+1;
-    k = _nlev-k1;
+    k = drawn_level();   // F11: one formula for drawing, cache key and batch stats
 
   //cout << "\n" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
   //cout << "\t_varname: <" << _varname << ">, lev = " << k << endl;
@@ -1120,3 +1119,57 @@ void UFS2dViewer::setup_wind(float* u, float* v)
     windvector->setup(_nlon, _nlat, _nlev, _u, _v);
 }
 
+
+// F11: the level index (into the file's level dimension) that is drawn. Slider/zsec 0
+// is the last file level (bottom), so k = _nlev - (zsec+1).
+int UFS2dViewer::drawn_level()
+{
+    return _nlev - (nvoptions->get_zsec()+1);
+}
+
+// Batch statistics of the drawn slice (current time, drawn_level()), double
+// accumulation, NaN skipped. Same offset as draw(): (t*_nlev + k)*_nlat*_nlon.
+bool UFS2dViewer::slice_stats(double& mn, double& mx, double& mean)
+{
+    mn = mx = mean = std::numeric_limits<double>::quiet_NaN();
+
+    if(NULL == _var)
+        return false;
+
+    int k = drawn_level();
+    int t = nvoptions->get_tsec();
+    if((0 > k) || (_nlev <= k) || (0 > t) || (geometry->get_nt() <= t))
+        return false;
+
+    size_t nsquare = (size_t) _nlat * _nlon;
+    const float* slice = &_var[((size_t) t * _nlev + k) * nsquare];
+
+    double sum = 0.0;
+    size_t count = 0;
+    for(size_t n = 0; n < nsquare; ++n)
+    {
+        double v = slice[n];
+        if(std::isnan(v))
+            continue;
+        if(0 == count)
+        {
+            mn = v;
+            mx = v;
+        }
+        else
+        {
+            if(v < mn)
+                mn = v;
+            if(v > mx)
+                mx = v;
+        }
+        sum += v;
+        ++count;
+    }
+
+    if(0 == count)
+        return false;
+
+    mean = sum / count;
+    return true;
+}

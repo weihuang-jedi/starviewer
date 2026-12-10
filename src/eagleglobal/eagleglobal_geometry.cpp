@@ -19,31 +19,14 @@ EagleGlobalGeometry::~EagleGlobalGeometry()
     if(NULL != _yFlat)
         delete [] _yFlat;
 
-    if(NULL != _longitude)
-        delete [] _longitude;
-    if(NULL != _latitude)
-        delete [] _latitude;
+    // _longitude/_latitude are borrowed from the reader (getLongitude/getLatitude),
+    // which deletes them; deleting them here too was a double free at shutdown.
 }
 
 void EagleGlobalGeometry::_set_default()
 {
-    if(NULL != _xSphere)
-        delete [] _xSphere;
-    if(NULL != _ySphere)
-        delete [] _ySphere;
-    if(NULL != _zSphere)
-        delete [] _zSphere;
-
-    if(NULL != _xFlat)
-        delete [] _xFlat;
-    if(NULL != _yFlat)
-        delete [] _yFlat;
-
-    if(NULL != _longitude)
-        delete [] _lon2d;
-    if(NULL != _latitude)
-        delete [] _latitude;
-
+    // Only called from the constructor: the pointers are not initialised yet, so there
+    // is nothing to delete (the old code deleted uninitialised pointers, incl. _lon2d).
     _xSphere = NULL;
     _ySphere = NULL;
     _zSphere = NULL;

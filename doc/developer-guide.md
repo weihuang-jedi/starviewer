@@ -14,19 +14,22 @@ SV=harness/scripts/sv-container.sh
 
 > Verification status: everything in "Unit tests and sanitizers" and "Synthetic test data" was run in the
 > 2026-12-09 harness cycle (eval report `harness/reports/20261209-review-phaseA-eval.md`) with Docker and the
-> `starviewer:sif-test` image (Ubuntu 22.04, GCC 11.4, CMake 3.22.1, Qt 5.15.3). The same commands under
-> Apptainer have **not** been verified.
+> `starviewer:sif-test` image (Ubuntu 22.04, GCC 11.4, CMake 3.22.1, Qt 5.15.3). "Batch mode", the ASan batch runs
+> and the updated test data YAMLs were verified in the batch-export cycle
+> (`harness/reports/20261209-batch-export-eval.md`, same image). The same commands under Apptainer have **not** been
+> verified.
 
 ## Source layout
 
 | Path | Contents |
 |---|---|
 | `src/CMakeLists.txt` | Top-level CMake project, build options (`SV_SANITIZE`, `SV_BUILD_TESTS`) |
-| `src/main/` | `main.cpp` (`starviewer -yaml <file>`), `mainwindow.cpp` (maps `application.model` to a `ModelType`), `modelparserFactory.h`, one `*parser.cpp` per model |
+| `src/main/` | `main.cpp` (`starviewer -yaml <file>`, owns `MainWindow`, catches start-up exceptions, batch watchdog), `batchoptions.{h,cpp}` (argument parsing, `-help`, exit codes `enum BatchExitCode`, YAML `batch:` section), `batchrunner.{h,cpp}` (batch render, image checks, `BATCH` line, `SV_DEBUG_LEVEL_SEQUENCE`), `mainwindow.cpp` (maps `application.model` to a `ModelType`, File menu), `modelparserFactory.h`, one `*parser.cpp` per model |
+| `src/translator/` | `BaseTranslator`: GL widget, `renderToImage()` and the virtual `batch_*` API (generic defaults; UFS overrides them in `ufs_translator.cpp`) |
 | `src/ufs`, `src/ufsincr`, `src/eagle`, `src/eagleglobal`, `src/eaglelam`, `src/mpidemo` | Per-model controller, geometry, viewer, translator |
 | `src/ncreader/` | NetCDF readers (`ncReader`, `EagleReader`, `EagleGlobalReader`, `NCBaseReader`, UFS grid/increment readers) |
 | `src/shared/` | Shared helpers: `yamlhandler`, `colorTable`, `lister` (display-list cache), `texturekeeper`, `util.h`, ... |
-| `src/geometry`, `src/view`, `src/translator`, `src/contour`, `src/marchingCube`, `src/windvector`, `src/lic`, `src/trajectory`, `src/coastline`, `src/stateboundary`, `src/topography` | Shared rendering |
+| `src/geometry`, `src/view`, `src/contour`, `src/marchingCube`, `src/windvector`, `src/lic`, `src/trajectory`, `src/coastline`, `src/stateboundary`, `src/topography` | Shared rendering |
 | `src/tests/` | Unit tests (`sv_tests`), built only with `-DSV_BUILD_TESTS=ON` |
 | `harness/` | Plan, generate, evaluate and document harness: container recipes, scripts, test data, reports |
 
@@ -99,9 +102,32 @@ Notes:
   UBSan report, and its screenshots were pixel-identical to the normal build. The harness used a private copy of
   `smoke_test.sh` with the binary path changed; the checked-in `harness/scripts/smoke_test.sh` always runs
   `build/main/starviewer`. The command above is an equivalent manual run and was not itself executed verbatim.
-- The GUI has no Quit action, so a run like this is ended by a signal. Destructors (where several of the fixed
-  double-free bugs lived) therefore **do not run** in a GUI session; only the unit tests exercise reader
-  destruction. See "Known issues" in [`CHANGELOG.md`](../CHANGELOG.md).
+- `timeout` ends the GUI with a signal, so destructors do not run in that example. To cover shutdown, quit with
+  **File → Quit** (Ctrl+Q) or use batch mode (below); both run the controller destructors (verified under ASan for
+  UFS, EAGLE global and EAGLE LAM).
+
+### ASan batch runs
+
+Batch mode gives deterministic, self-terminating ASan runs that include the full shutdown path. This is the helper
+the batch-export cycle used. Leak detection is off for pass/fail, because Qt/Mesa and known StarViewer leaks (I-3,
+F10, F20) would make the exit code non-zero. Run a separate `detect_leaks=1` pass for information only.
+
+```bash
+$SV exec 'mkdir -p harness/out/batch; SV_DEBUG_SHUTDOWN=1 \
+  ASAN_OPTIONS=detect_leaks=0:abort_on_error=0 UBSAN_OPTIONS=print_stacktrace=1 \
+  LIBGL_ALWAYS_SOFTWARE=1 QT_X11_NO_MITSHM=1 xvfb-run -a -s "-screen 0 1600x1000x24" \
+  build-asan/main/starviewer -yaml harness/testdata/ufs-synth-config.yaml -batch -o harness/out/batch/asan-ufs.png'
+```
+
+Expected: rc 0, no `ERROR: AddressSanitizer` or `runtime error:` lines, and `shutdown: ~UFSController` before
+`batch: shutdown complete`. Remember that `xvfb-run` merges stderr into stdout.
+
+To test the display-list cache across level changes in one process, set
+`SV_DEBUG_LEVEL_SEQUENCE=0,31,0` with `-var tmp -o harness/out/batch/seq.png`. You get `seq-0.png`, `seq-31.png` and
+`seq-0b.png`; `seq-0.png` and `seq-0b.png` must be pixel-identical (`compare -metric AE`). See the
+[user guide](user-guide.md#debug-only-environment-variables).
+
+There is no `ncdump` in the image. For independent numbers use `$SV stats <nc> <var> [lev]` (python netCDF4).
 
 ## Synthetic test data
 
@@ -111,42 +137,50 @@ against exact numbers. `sv-container.sh testdata` runs it (it needs `python3-net
 
 | File | Read by | Contents |
 |---|---|---|
-| `ufs_synth.nc` + `ufs-synth-config.yaml` | `ncReader` (`model: ufs`) | Global 192x96 lat-lon grid (lat 89 to -89, north to south like UFS), 32 levels, `time_iso` = `2025-01-01T06:00:00Z`; 2-D `pressfc`, `tmp2m`; 3-D `tmp`, `ugrd`, `vgrd`, `spfh` |
-| `eagle_lam_synth.nc` | `EagleReader` (`model: eaglelam`) | 64x48 Lambert conformal grid, 50 km spacing over CONUS; `x`, `y` (m), `time` (int64), 2-D `longitude`/`latitude`, scalar `CRS` with `grid_mapping_name = "lambert_conformal_conic"` attributes, `t2m(time,y,x)` |
-| `eagle_global_synth.nc` | `EagleGlobalReader` (`model: eagleglobal`) | 144x73 regular lat-lon grid; `time` (int64), 1-D `longitude`/`latitude`, `t2m(time,latitude,longitude)` |
+| `ufs_synth.nc` + `ufs-synth-config.yaml` | `ncReader` (`model: ufs`) | Global 192x96 lat-lon grid (lat 89 to -89, north to south like UFS), 32 levels, 1 time, `time_iso` = `2025-01-01T06:00:00Z`; 2-D `pressfc`, `tmp2m`, `hgtsfc`; 3-D `tmp`, `ugrd`, `vgrd`, `spfh`, `dpres`, `delz` |
+| `eagle_lam_synth.nc` + `eaglelam-synth-config.yaml` | `EagleReader` (`model: eaglelam`) | 64x48 Lambert conformal grid, 50 km spacing over CONUS; `x`, `y` (m), `time` (int64), 2-D `longitude`/`latitude`, scalar `CRS` with `grid_mapping_name = "lambert_conformal_conic"` attributes, `t2m(time,y,x)` |
+| `eagle_global_synth.nc` + `eagleglobal-synth-config.yaml` | `EagleGlobalReader` (`model: eagleglobal`) | 144x73 regular lat-lon grid; `time` (int64), 1-D `longitude`/`latitude`, `t2m(time,latitude,longitude)` |
 
 Options (they are mutually exclusive):
 
 | Command | Writes |
 |---|---|
-| `python3 harness/scripts/make_test_data.py --root <repo> --out harness/testdata` | All three files and the UFS YAML (default; this is what `sv-container.sh testdata` does) |
-| `... --eagle` | Only `eagle_lam_synth.nc` and `eagle_global_synth.nc` |
+| `python3 harness/scripts/make_test_data.py --root <repo> --out harness/testdata` | All three files and all three YAMLs (default; this is what `sv-container.sh testdata` does) |
+| `... --eagle` | Only the two EAGLE files and their YAMLs |
 | `... --no-eagle` | Only `ufs_synth.nc` and `ufs-synth-config.yaml` |
 
-`--root` is the repository path as seen inside the container; it is written into the YAML. Example:
+`--root` is the repository path as seen inside the container. The YAMLs no longer contain it: every path in them
+(`data/earth.bmp`, the GSHHG shapefile, `colormaps/`, the NetCDF file or `input.directory`) is **relative to the
+current directory**, computed from `--out` relative to `--root`. So run `starviewer` from the repository root. The
+YAMLs contain no `/scratch*` or `/work*` paths (checked by grep in the eval). Example:
 
 ```bash
 $SV exec 'python3 harness/scripts/make_test_data.py --root "$STARVIEWERHOME" --out harness/testdata --eagle'
 ```
 
-No YAML is generated for the EAGLE files. A minimal EAGLE-LAM config, as used in the harness run (replace
-`<repo>` with the repository path inside the container):
+The generated EAGLE-LAM config looks like this:
 
 ```yaml
 application:
   name: StarViewer
   model: eaglelam
   version: 0.0.1
+
 earth:
-  name: <repo>/data/earth.bmp
+  name: data/earth.bmp
+
 coastline:
-  name: <repo>/data/gshhg-shp-2.3.7/GSHHS_shp
+  name: data/gshhg-shp-2.3.7/GSHHS_shp
   resolution: c
+
 input:
-  directory: <repo>/harness/testdata
+  directory: harness/testdata
   data:
     - eagle_lam_synth.nc
 ```
+
+Limits of the synthetic data (eval issue I-8): the UFS file has one time, so `-time` > 0 and GUI time stepping
+cannot be tested, and there is no file for the non-global `eagle` model.
 
 ### Reference values
 
@@ -173,6 +207,25 @@ The synthetic `CRS` attributes (38.5 / 262.5 / [38.5, 38.5]) are the same as the
 - The display-list cache is now live: `BaseTranslator::paintGL` clears `NV_STATUS_CHANGED` after drawing. Anything
   that changes what a cached list shows (variable, time, level, colormap texture) must set `NV_STATUS_CHANGED` or
   reset the `Lister`, and lists must be stored and looked up with the same index.
+
+From the batch-export cycle:
+
+- `Geometry::set_lon/set_lat/set_lev` and the EAGLE `set_longitude/set_latitude` store the reader's pointer; they
+  do not copy. The reader deletes those arrays, so geometry destructors must not (this was a double free on every
+  exit for UFS and EAGLE global).
+- `_set_default()`-style helpers called from constructors must only set pointers to null, never delete them.
+- A translator's `get_ndv()` count must come from the same list as `get_ndvNames()`; `ControlWidget` indexes
+  one with the other.
+- UFS uses `drawn_level()` (`src/ufs/ufs_viewer.cpp`) wherever the Z slider is turned into a NetCDF level,
+  including the display-list key. Don't repeat `_nlev-(zsec+1)` by hand.
+- Change the level or variable through the normal setters (`setValueZ`, `select2dVar/select3dVar`), which set
+  `NV_STATUS_CHANGED`. Setting `nvoptions` directly renders a stale cached list.
+- Ownership in `MainWindow`: the translator is reparented into `display`, so `delete display` deletes it once.
+  `~MainWindow` then deletes `controlPanel`, then `colorTable`, `light`, `locator`, `nvoptions`, `yamlHandler`.
+  `ModelParser::cleanup()` is not called. Don't add a second delete.
+- Start-up errors: throw `SVUsageError` for usage problems (exit 2) or a `std::exception` for data/config problems
+  (exit 3); `main` and `BatchRunner::run` catch them. Don't call `exit()`.
+- In batch mode, `std::cout` goes to stderr. Only `BatchRunner` writes to stdout (the `BATCH` line).
 
 ## Adding a new model (outline, from reading the code)
 

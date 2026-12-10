@@ -77,6 +77,24 @@ class BaseTranslator : public QGLWidget
 
         NVOptions* get_nvoptions() { return nvoptions; };
 
+      //Batch (headless) export
+        // Renders one frame at the current widget size and returns it. method is set to
+        // "fb" (back buffer read with auto-swap off) or "window" (screen grab fallback).
+        QImage renderToImage(int w, int h, QString* method);
+        double get_minval() const { return _minval; };
+        double get_maxval() const { return _maxval; };
+        string get_varname() const { return _varname; };
+
+        // Generic batch API; models override what they can do better (UFS: levels, stats).
+        // Variable names are checked against get_ndvNames() before any reader call.
+        virtual bool batch_select_variable(const string& name, string& err);
+        virtual int  batch_num_levels() { return 1; };
+        virtual int  batch_num_times() { return _maxTime; };
+        virtual int  batch_get_level();
+        virtual bool batch_set_level(int fileLevel, string& err);
+        virtual bool batch_set_time(int t, string& err);
+        virtual bool batch_slice_stats(double& mn, double& mx, double& mean);
+
     public slots:
         void reset(void);           //  Reset view angles
         void selectProjection(int p);

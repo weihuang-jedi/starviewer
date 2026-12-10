@@ -74,27 +74,55 @@ def make(path, nlon=192, nlat=96, nlev=32):
         f3("delz", lambda p: -np.full_like(rlat, 500.0), "m")
 
 
-def write_yaml(path, root, ncfile):
+# The YAML files use paths relative to the current directory (the repo root; /work/starviewer
+# in the docker container), never /scratch* or /work*, so they work for every runtime.
+YAML_NOTE = "# Relative paths are resolved against the current directory (run from the repo root),\n" \
+            "# not against this file. Written by harness/scripts/make_test_data.py.\n"
+
+
+def write_yaml(path, ncfile):
     with open(path, "w") as f:
-        f.write(f"""application:
+        f.write(YAML_NOTE + f"""application:
   name: StarViewer
   model: ufs
   version: 0.0.1
 
 earth:
-  name: {root}/data/earth.bmp
+  name: data/earth.bmp
 
 coastline:
-  name: {root}/data/gshhg-shp-2.3.7/GSHHS_shp/c/GSHHS_c_L1.shp
+  name: data/gshhg-shp-2.3.7/GSHHS_shp/c/GSHHS_c_L1.shp
   resolution: c
 
 windvector:
-  path: {root}/colormaps/   # must have slash at the end.
+  path: colormaps/   # must have slash at the end.
   name: vector
 
 input:
   data:
     - {ncfile}
+""")
+
+
+def write_eagle_yaml(path, model, directory, ncname):
+    """EAGLE LAM / global config, modelled on harness/out/20261209-review/eaglelam-synth-config.yaml."""
+    with open(path, "w") as f:
+        f.write(YAML_NOTE + f"""application:
+  name: StarViewer
+  model: {model}
+  version: 0.0.1
+
+earth:
+  name: data/earth.bmp
+
+coastline:
+  name: data/gshhg-shp-2.3.7/GSHHS_shp
+  resolution: c
+
+input:
+  directory: {directory}
+  data:
+    - {ncname}
 """)
 
 
@@ -180,21 +208,26 @@ def make_eagle_global(path, nlon=144, nlat=73):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", required=True, help="repo path as seen inside the container")
+    ap.add_argument("--root", required=True,
+                    help="repo path as seen inside the container (the YAML files use paths relative to it)")
     ap.add_argument("--out", default="harness/testdata")
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--eagle", action="store_true", help="write only the EAGLE synthetic files")
+    g.add_argument("--eagle", action="store_true", help="write only the EAGLE synthetic files + YAMLs")
     g.add_argument("--no-eagle", action="store_true", help="write only the UFS file + YAML")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    # data paths in the YAML files are relative to --root (the directory starviewer runs in)
+    rel_out = os.path.relpath(os.path.abspath(a.out), os.path.abspath(a.root))
     if not a.eagle:
         nc = os.path.join(a.out, "ufs_synth.nc")
         make(nc)
-        write_yaml(os.path.join(a.out, "ufs-synth-config.yaml"), a.root, os.path.join(a.root, nc))
+        write_yaml(os.path.join(a.out, "ufs-synth-config.yaml"), os.path.join(rel_out, "ufs_synth.nc"))
         print("wrote", nc, "and", os.path.join(a.out, "ufs-synth-config.yaml"))
     if not a.no_eagle:
-        for name, func in (("eagle_lam_synth.nc", make_eagle_lam),
-                           ("eagle_global_synth.nc", make_eagle_global)):
+        for name, func, model, yml in (
+                ("eagle_lam_synth.nc", make_eagle_lam, "eaglelam", "eaglelam-synth-config.yaml"),
+                ("eagle_global_synth.nc", make_eagle_global, "eagleglobal", "eagleglobal-synth-config.yaml")):
             path = os.path.join(a.out, name)
             func(path)
-            print("wrote", path)
+            write_eagle_yaml(os.path.join(a.out, yml), model, rel_out, name)
+            print("wrote", path, "and", os.path.join(a.out, yml))

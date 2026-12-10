@@ -6,59 +6,55 @@
 #include "eaglelamparser.h"
 #include "mainwindow.h"
 
-MainWindow::MainWindow(string yamlfile)
+MainWindow::MainWindow(string yamlfile, bool batch)
 {
-    nvoptions = new NVOptions();
     QDesktopWidget *desktop = QApplication::desktop();
 
     ModelType userConfig = ModelType::NOMODEL;
 
+    translator = nullptr;   // F6
+    controlPanel = nullptr;
+    display = nullptr;
+    _batch = batch;
+
     screenWidth = desktop->width();
     screenHeight = desktop->height(); 
 
-    YAMLHandler *yamlHandler = new YAMLHandler(yamlfile.c_str());
-    yamlHandler->read_yaml();
+    // F5: one YAMLHandler (owned, deleted in the destructor) and one NVOptions.
+    // read_yaml() may throw YAML::Exception; main() reports it as a config error.
+    unique_ptr<YAMLHandler> yh(new YAMLHandler(yamlfile.c_str()));
+    yh->read_yaml();
 
-    nvoptions = new NVOptions();
-
-    string tmpstr = yamlHandler->get_model();
+    string tmpstr = yh->get_model();
+    _model = tmpstr;
     // cout << "\nfile: " << __FILE__ << ", line: " << __LINE__ << endl;
     // cout << "\ttmpstr: " << tmpstr << endl;
     if(0 == tmpstr.compare("ufs"))
-    {
-        nvoptions->set_model(UFS);
         userConfig = ModelType::UFS;
-    }
     else if(0 == tmpstr.compare("ufsincr"))
-    {
-        nvoptions->set_model(UFSINCR);
         userConfig = ModelType::UFSINCR;
-    }
     else if(0 == tmpstr.compare("mpidemo"))
-    {
-        nvoptions->set_model(MPIDEMO);
         userConfig = ModelType::MPIDEMO;
-    }
     else if(0 == tmpstr.compare("eagle"))
-    {
-        nvoptions->set_model(EAGLE);
         userConfig = ModelType::EAGLE;
-    }
     else if(0 == tmpstr.compare("eagleglobal"))
-    {
-        nvoptions->set_model(EAGLEGLOBAL);
         userConfig = ModelType::EAGLEGLOBAL;
-    }
     else if(0 == tmpstr.compare("eaglelam"))
-    {
-        nvoptions->set_model(EAGLELAM);
         userConfig = ModelType::EAGLELAM;
-    }
     else if(0 == tmpstr.compare("mpas"))
-    {
-        nvoptions->set_model(MPAS);
         userConfig = ModelType::MPAS;
-    }
+
+    // Use the factory to generate the object
+    myParser = ModelParserFactory::createParser(userConfig);
+
+    // F6: an unknown model (or one without a parser, e.g. mpas) is an error, not mpidemo
+    if(!myParser)
+        throw SVUsageError("Unknown model '" + tmpstr + "' (application.model in " + yamlfile + ")");
+
+    yamlHandler = yh.release();
+
+    nvoptions = new NVOptions();
+    nvoptions->set_model(userConfig);
 
     // cout << "\tfile: " << __FILE__ << ", line: " << __LINE__ << endl;
     // cout << "\tnvoptions->get_model(): " << nvoptions->get_model() << endl;
@@ -83,23 +79,14 @@ MainWindow::MainWindow(string yamlfile)
 
     // cout << "\tfile: " << __FILE__ << ", line: " << __LINE__ << endl;
 
-    // Use the factory to generate the object
-    myParser = ModelParserFactory::createParser(userConfig);
+    // Polymorphism handles execution automatically
+    myParser->parse(yamlHandler, nvoptions, colorTable,
+		    controlPanel, locator, light);
+    translator = myParser->get_translator();
 
-    if (myParser) {
-        // cout << "\tfile: " << __FILE__ << ", line: " << __LINE__ << endl;
-        // Polymorphism handles execution automatically
-        myParser->parse(yamlHandler, nvoptions, colorTable,
-			controlPanel, locator, light);
-        // cout << "\tfile: " << __FILE__ << ", line: " << __LINE__ << endl;
-        translator = myParser->get_translator();
-        // cout << "\ttranslator: " << translator << endl;
-        // cout << "\tfile: " << __FILE__ << ", line: " << __LINE__ << endl;
-    } else {
-        cerr << "Unknown Model." << endl;
-    }
+    if(nullptr == translator)
+        throw SVUsageError("Model '" + tmpstr + "' did not create a translator");
 
-    // cout << "\tfile: " << __FILE__ << ", line: " << __LINE__ << endl;
     // cout << "\ttranslator: " << translator << endl;
 
     // unordered_map<string, function<unique_ptr<ModelParser>()>> registry;
@@ -112,22 +99,29 @@ MainWindow::MainWindow(string yamlfile)
 MainWindow::~MainWindow()
 {
   //cout << "\tEnter function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
+    // Ownership: the translator is reparented into `display` by DisplayWidget::setup()
+    // (QGridLayout::addWidget), so deleting display deletes the translator exactly once.
+    // ModelParser::cleanup() is therefore never called. controlPanel holds the sliders the
+    // translator points to, so it goes after the translator; the shared objects
+    // (colorTable, light, locator, nvoptions, yamlHandler) go last.
+    if(translator)
+        translator->makeCurrent();
+    delete display;
+    display = nullptr;
+    translator = nullptr;
+    delete controlPanel;
+    controlPanel = nullptr;
+    delete colorTable;
     delete light;
     delete locator;
-    delete colorTable;
-    delete controlPanel;
-    delete display;
     delete nvoptions;
+    delete yamlHandler;
   //cout << "\tLeave function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
 }
 
 void MainWindow::_setup()
 {
     // cout << "\nEnter function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
-    // cout << "\tnvoptions->get_model(): " << nvoptions->get_model() << endl;
-    // cout << "\tMPIDEMO: " << MPIDEMO << endl;
-    // cout << "\tUFS: " << UFS << endl;
-    // cout << "\tUFSINCR: " << UFSINCR << endl;
     switch(nvoptions->get_model())
     {
         case UFS:
@@ -155,7 +149,7 @@ void MainWindow::_setup()
       //    pop();
       //    break;
         default:
-            mpidemo();
+            // F6: unknown models are rejected in the constructor; no mpidemo fallback.
             break;
     }
 
@@ -209,6 +203,11 @@ void MainWindow::redo()
 
 void MainWindow::_setup_controlPanel()
 {
+    // Batch mode: the control panel is set up (the translator uses its sliders) but
+    // never shown, so no top-level window can overlap the GL window.
+    if(_batch)
+        return;
+
     controlPanel->move(0, 0);
     controlPanel->show();
 }
@@ -328,6 +327,11 @@ void MainWindow::createActions()
     redoAct->setStatusTip(tr("Redo the last operation"));
     connect(redoAct, SIGNAL(triggered()), this, SLOT(redo()));
 
+    quitAct = new QAction(tr("&Quit"), this);
+    quitAct->setShortcut(QKeySequence(Qt::CTRL + Qt::Key_Q));
+    quitAct->setStatusTip(tr("Quit StarViewer"));
+    connect(quitAct, SIGNAL(triggered()), qApp, SLOT(quit()));
+
     aboutAct = new QAction(tr("&About"), this);
     aboutAct->setStatusTip(tr("Show the application's About box"));
     connect(aboutAct, SIGNAL(triggered()), this, SLOT(about()));
@@ -433,6 +437,7 @@ void MainWindow::createMenus()
   //fileMenu->addAction(newAct);
 
     fileMenu->addAction(openAct);
+    fileMenu->addAction(quitAct);
   //fileMenu->addAction(saveAct);
   //fileMenu->addAction(printAct);
   //fileMenu->addSeparator();

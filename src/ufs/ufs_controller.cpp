@@ -1,5 +1,9 @@
 #include "ufs_controller.h"
 
+#include <algorithm>
+#include <cstdlib>
+#include <stdexcept>
+
 UFSController::UFSController(ColorTable *ct, ColorTable *wvct, NVOptions* opt,
                              Earth* earth, CoastLine* cl,
                              const char *fn, bool isList)
@@ -35,6 +39,9 @@ UFSController::UFSController(ColorTable *ct, ColorTable *wvct, NVOptions* opt,
 
 UFSController::~UFSController()
 {
+    if(getenv("SV_DEBUG_SHUTDOWN"))
+        cerr << "shutdown: ~UFSController" << endl;
+
     delete ncfile;
     
     if(NULL != ufs_viewer)
@@ -93,8 +100,14 @@ void UFSController::setup()
     geometry->set_has2dLat(false);
 
     // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-  //_varname = string("sst");
-    _varname = string("hgtsfc");
+    // F9: hgtsfc if the file has it, otherwise the first 2-D variable.
+    vector<string> v2dnames = ncfile->getV2dNames();
+    if(v2dnames.end() != std::find(v2dnames.begin(), v2dnames.end(), string("hgtsfc")))
+        _varname = string("hgtsfc");
+    else if(!v2dnames.empty())
+        _varname = v2dnames[0];
+    else
+        throw std::runtime_error(string("no 2-D variable in ") + _flnm);
 
     _sphere = false;
     _initialized = false;
@@ -110,6 +123,7 @@ void UFSController::setup()
 
     _value = ncfile->get_fv(_varname.c_str());
     _title = _varname;
+    _initialized = true;   // so the next set*varname releases this array
 
     // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     ufs_viewer->set_geometry(geometry);

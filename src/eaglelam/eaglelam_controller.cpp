@@ -1,5 +1,7 @@
 #include "eaglelam_controller.h"
 
+#include <cstdlib>
+
 template<typename T>
 T string2number(string sn);
 
@@ -63,6 +65,9 @@ EAGLELAM_Controller::EAGLELAM_Controller(ColorTable *ct, NVOptions* opt,
 
 EAGLELAM_Controller::~EAGLELAM_Controller()
 {
+    if(getenv("SV_DEBUG_SHUTDOWN"))
+        cerr << "shutdown: ~EAGLELAM_Controller" << endl;
+
   //cout << "\tEnter function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
 
     // All arrays come from EagleReader::get_dv/get_fv (new[]), so delete[] (R9/R10).

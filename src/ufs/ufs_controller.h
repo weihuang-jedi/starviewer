@@ -51,6 +51,10 @@ class UFSController
         float get_minval() { return _minval; };
         float get_maxval() { return _maxval; };
 
+        int drawn_level() { return ufs_viewer->drawn_level(); };
+        bool slice_stats(double& mn, double& mx, double& mean)
+             { return ufs_viewer->slice_stats(mn, mx, mean); };
+
         int get_callList();
         void update_file(const char* fn);
 

@@ -5,6 +5,9 @@
 #include "ufs_translator.h"
 #include "colorTable.h"
 
+#include <algorithm>
+#include <stdexcept>
+
 template<typename T>
 string number2string(T n)
 {
@@ -29,7 +32,15 @@ UFSTranslator::UFSTranslator(ColorTable* ct, NVOptions* opt,
              : BaseTranslator(ct, opt, parent)
 {
     // cout << "\nEnter Funciton: " << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
+    // Checked before anything is allocated: a throw here leaves nothing behind
+    // (~BaseTranslator only deletes earth/coastline/windvector, all still nullptr).
+    ufs_controller = nullptr;
+    wvct = nullptr;
+    geometry = nullptr;
+
     vector<string> datafiles = yamlHandler->get_datafiles();
+    if(datafiles.empty())
+        throw std::runtime_error("input.data in " + yamlHandler->get_flnm() + " lists no data file");
     _filename = datafiles[0];
     // cout << "\t_filename: " << _filename << endl;
 
@@ -87,9 +98,15 @@ void UFSTranslator::setup()
     // cout << "\tFunciton: " << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
     geometry = ufs_controller->get_geometry();
 
-    _varname = string("pressfc");
-
-    ufs_controller->set2dvarname(_varname);
+    // F9: pressfc if present, otherwise keep the controller's default variable.
+    vector<string> v2dnames = ufs_controller->get_ndvNames(2);
+    if(v2dnames.end() != std::find(v2dnames.begin(), v2dnames.end(), string("pressfc")))
+    {
+        _varname = string("pressfc");
+        ufs_controller->set2dvarname(_varname);
+    }
+    else
+        _varname = ufs_controller->get_varname();
 
     _minval = ufs_controller->get_minval();
     _maxval = ufs_controller->get_maxval();
@@ -482,3 +499,37 @@ void UFSTranslator::resizeGL(int w, int h)
     m_projectionMatrix.perspective(45.0f, static_cast<float>(w) / h, 0.1f, 100.0f);
 }
 #endif
+
+/*******************************************************************/
+/*************************  Batch API  *****************************/
+/*******************************************************************/
+int UFSTranslator::batch_num_levels()
+{
+    return geometry->get_nlev();   // 1 for 2-D variables
+}
+
+int UFSTranslator::batch_get_level()
+{
+    return ufs_controller->drawn_level();
+}
+
+bool UFSTranslator::batch_set_level(int fileLevel, string& err)
+{
+    int nlev = geometry->get_nlev();
+    if((0 > fileLevel) || (nlev <= fileLevel))
+    {
+        err = "level " + to_string(fileLevel) + " out of range: '" + _varname + "' has "
+            + to_string(nlev) + " level(s) (0.." + to_string(nlev - 1) + ")";
+        return false;
+    }
+
+    // F11: file level L is drawn at zsec = nlev-1-L. Through setValueZ so that
+    // NV_STATUS_CHANGED is set and the display-list cache is rebuilt (R12/R13).
+    setValueZ(nlev - 1 - fileLevel);
+    return true;
+}
+
+bool UFSTranslator::batch_slice_stats(double& mn, double& mx, double& mean)
+{
+    return ufs_controller->slice_stats(mn, mx, mean);
+}

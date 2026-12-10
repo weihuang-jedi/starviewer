@@ -13,6 +13,7 @@ StarViewer (formerly NV/NGQ) is a Qt5 + OpenGL C++ viewer for NOAA/NCAR model ou
 ```bash
 harness/scripts/sv-container.sh build             # → build/main/starviewer
 harness/scripts/sv-container.sh smoke <yaml>      # headless run + screenshot
+xvfb-run -a build/main/starviewer -yaml <yaml> -batch -o out.png   # headless export, one BATCH line on stdout
 ```
 The legacy `bld.sh` is the in-container cmake invocation that `sv-container.sh build` wraps.
 
@@ -20,7 +21,7 @@ The legacy `bld.sh` is the in-container cmake invocation that `sv-container.sh b
 - `QGLWidget` + fixed-function GL/GLU/GLUT. Qt5-only. C++11.
 - `-Wl,--allow-multiple-definition` in `src/main/CMakeLists.txt` hides duplicate symbols.
 - Unit tests are minimal: `src/tests/` (`test_readers`, `test_lister`), built with `-DSV_BUILD_TESTS=ON` (optionally `-DSV_SANITIZE=ON` for ASan/UBSan) and run with `ctest`. See `doc/developer-guide.md`.
-- No batch/headless image-export mode (`BaseTranslator` can save PNGs from the GUI). See `harness/plans/20261208-batch-export-plan.md`.
+- Batch export (`-batch -o`, see `doc/user-guide.md`) needs an X server (Xvfb); no EGL/off-screen rendering yet. EAGLE-LAM view is wrong (N2).
 
 ## Harness agents
 `sv-planner`, `sv-generator`, `sv-evaluator`, `sv-documenter` (in `.claude/agents/`). Run them all with `/sv-harness <goal>`.

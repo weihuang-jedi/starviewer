@@ -24,6 +24,9 @@ EAGLEController::EAGLEController(ColorTable *ct, NVOptions* opt,
 
 EAGLEController::~EAGLEController()
 {
+    if(getenv("SV_DEBUG_SHUTDOWN"))
+        cerr << "shutdown: ~EAGLEController" << endl;
+
     delete coastline;
     delete ncfile;
     

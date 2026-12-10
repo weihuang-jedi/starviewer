@@ -20,12 +20,9 @@ UFSGeometry::~UFSGeometry()
     if(NULL != _yFlat)
         delete [] _yFlat;
 
-    if(NULL != _lon)
-        delete [] _lon;
-    if(NULL != _lat)
-        delete [] _lat;
-    if(NULL != _lev)
-        delete [] _lev;
+    // _lon/_lat/_lev are borrowed from ncReader (getLon/getLat/getPfull), which deletes
+    // them in ~ncReader. Deleting them here too was a double free, first hit once batch
+    // mode started running the destructors at exit.
 }
 
 void UFSGeometry::_set_default()

@@ -42,6 +42,9 @@ EagleGlobalController::EagleGlobalController(ColorTable *ct, NVOptions* opt,
 
 EagleGlobalController::~EagleGlobalController()
 {
+    if(getenv("SV_DEBUG_SHUTDOWN"))
+        cerr << "shutdown: ~EagleGlobalController" << endl;
+
     delete coastline;
     delete ncfile;
     
