@@ -34,9 +34,28 @@ run_sv() {
     exec starviewer "$@"
 }
 
+die() { echo "starviewer-docker: $*" >&2; exit 2; }
+
+# need_outdir <dir> <command>: make sure <dir> can be created and written, with a clear hint if not.
+need_outdir() {
+    local dir=$1 cmd=$2
+    if [[ $dir == /work/* && ! -d /work ]]; then
+        die "no directory is mounted at /work, where '$cmd' writes by default.
+  Mount one with   -v \"\$PWD:/work\"   (host path on the left, /work on the right),
+  or pass a folder inside your own mount:   $cmd <container-path>"
+    fi
+    if ! mkdir -p "$dir" 2>/dev/null; then
+        die "cannot create '$dir' inside the container.
+  It must be inside a mounted folder (-v host-path:container-path); the image itself is read-only to you."
+    fi
+    if [[ ! -w $dir ]]; then
+        die "'$dir' is not writable by user $(id -u):$(id -g).
+  Run with   --user \$(id -u):\$(id -g)   so the container uses your host user."
+    fi
+}
+
 make_data() {   # make_data <dir> [extra make_test_data.py args]
     local dir=$1; shift
-    mkdir -p "$dir"
     # YAML data paths are written relative to $HOME_SV, the directory starviewer runs in.
     python3 "$HOME_SV/tools/make_test_data.py" --root "$HOME_SV" --out "$dir" "$@"
 }
@@ -44,12 +63,15 @@ make_data() {   # make_data <dir> [extra make_test_data.py args]
 case ${1:-} in
     demo)
         dir=${2:-/work/starviewer-demo}
+        need_outdir "$dir" demo
         make_data "$dir" --no-eagle >/dev/null
         out="$dir/ufs-tmp-level31.png"
         run_sv -yaml "$dir/ufs-synth-config.yaml" -batch -var tmp -level 31 -o "$out"
         echo "demo: wrote $out" >&2 ;;
     testdata)
-        make_data "${2:-/work/testdata}" "${@:3}" ;;
+        dir=${2:-/work/testdata}
+        need_outdir "$dir" testdata
+        make_data "$dir" "${@:3}" ;;
     bash|sh)
         exec "$@" ;;
     -*|"")
