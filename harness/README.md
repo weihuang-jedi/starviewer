@@ -68,6 +68,19 @@ harness/scripts/sv-container.sh testdata
 harness/scripts/sv-container.sh smoke      # → harness/out/smoke/starviewer.png
 ```
 
+`smoke` uses batch mode (`-batch -o`) whenever `starviewer -help` lists `-batch`, which it now does; the log
+`harness/out/smoke/starviewer.log` then holds the `BATCH ...` line. For manual batch checks:
+
+```bash
+B='mkdir -p harness/out/batch; LIBGL_ALWAYS_SOFTWARE=1 QT_X11_NO_MITSHM=1 xvfb-run -a -s "-screen 0 1600x1000x24" build/main/starviewer -yaml harness/testdata/ufs-synth-config.yaml'
+harness/scripts/sv-container.sh exec "$B -batch -var tmp -level 0 -o harness/out/batch/tmp-0.png"
+```
+
+`xvfb-run` merges stderr into stdout, so filter with `grep '^BATCH '` or start Xvfb yourself to keep them apart.
+There is no `ncdump` in the image: use `sv-container.sh stats <nc> <var> [lev]` for independent numbers. ASan batch
+runs and the debug-only `SV_DEBUG_LEVEL_SEQUENCE` / `SV_DEBUG_SHUTDOWN` variables are described in
+[`doc/developer-guide.md`](../doc/developer-guide.md#asan-batch-runs) and [`doc/user-guide.md`](../doc/user-guide.md).
+
 ### Other images
 ```bash
 apptainer build --fakeroot harness/container/starviewer-dev.sif harness/container/starviewer.def

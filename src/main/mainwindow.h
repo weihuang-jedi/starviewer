@@ -49,13 +49,25 @@ class UFSParser;
 class UFSINCRParser;
 class EagleParser;
 
+#include <stdexcept>
+
+// Thrown by MainWindow when the YAML names a model that does not exist (exit code 2).
+class SVUsageError : public std::runtime_error
+{
+    public:
+        explicit SVUsageError(const string& what) : std::runtime_error(what) {};
+};
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
 
     public:
-        MainWindow(string yamlfile);
+        MainWindow(string yamlfile, bool batch = false);
        ~MainWindow();
+
+        BaseTranslator* get_translator() { return translator; };
+        string model_name() { return _model; };
 
     private slots:
         void newFile();
@@ -137,6 +149,7 @@ class MainWindow : public QMainWindow
         QAction *undoAct;
         QAction *redoAct;
         QAction *aboutAct;
+        QAction *quitAct;
 
         QAction *ufsAct;
         QAction *ufsincrAct;
@@ -164,6 +177,10 @@ class MainWindow : public QMainWindow
         int numberOfWidget;
 
 	string yamlfile;
+	string _model;
+	bool _batch;
+
+	YAMLHandler* yamlHandler;
 
 	void _setup_controlPanel();
 	void _setup_display();

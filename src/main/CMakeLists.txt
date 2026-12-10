@@ -28,6 +28,8 @@ find_package(OpenGL REQUIRED)
 # add_library(starviewer STATIC ${SOURCES})
 add_executable(starviewer
     main.cpp
+    batchoptions.cpp
+    batchrunner.cpp
     mainwindow.cpp
     mpidemoparser.cpp
     ufsparser.cpp

@@ -28,10 +28,32 @@ build/main/starviewer -yaml <config.yaml>
 ```
 
 The model is chosen by `application.model` in the YAML: `ufs`, `ufsincr`, `eagle`, `eagleglobal`, `eaglelam` or
-`mpidemo`. Examples are in `yamlfiles/`. They still contain site-specific data paths, so edit them for your system.
+`mpidemo`. Examples are in `yamlfiles/`. Most still contain site-specific data paths, so edit them for your system.
+Paths in a YAML file are resolved against the current directory, not against the YAML file. Quit the GUI with
+**File → Quit** (Ctrl+Q).
+
+### Headless batch export
+
+Render one image without interaction and get the slice statistics on stdout. Batch mode still needs an X server, so
+use Xvfb:
+
+```bash
+$SV exec 'mkdir -p harness/out/batch; LIBGL_ALWAYS_SOFTWARE=1 QT_X11_NO_MITSHM=1 \
+  xvfb-run -a -s "-screen 0 1600x1000x24" build/main/starviewer \
+  -yaml harness/testdata/ufs-synth-config.yaml -batch -var tmp -level 31 -o harness/out/batch/tmp-31.png'
+# BATCH model=ufs var=tmp level=31 time=0 min=258.449982 max=298.427124 mean=278.451861 ...
+```
+
+`starviewer -help` lists all options (`-batch`, `-o`, `-var`, `-level`, `-time`, `-width`, `-height`,
+`-colormap`, `-timeout`). The settings can also go in a `batch:` section of the YAML file; see
+[`yamlfiles/ufs-batch-example.yaml`](yamlfiles/ufs-batch-example.yaml). Options, exit codes and caveats are in the
+[user guide](doc/user-guide.md#batch-headless-export). Batch mode is verified for UFS and EAGLE global. The
+EAGLE-LAM image is still wrong (known issue N2).
 
 ## Documentation
 
+- [User guide](doc/user-guide.md): starting and quitting the GUI, and batch export (options, exit codes, the
+  `BATCH` line, the YAML `batch:` section, Xvfb).
 - [Developer guide](doc/developer-guide.md): source layout, build, unit tests and sanitizers
   (`SV_SANITIZE`, `SV_BUILD_TESTS`, `ctest`), synthetic test data.
 - [Comparison with ParaView and VAPOR](doc/comparison.md)
@@ -41,5 +63,9 @@ The model is chosen by `application.model` in the YAML: `ufs`, `ufsincr`, `eagle
 
 ## Limitations
 
-- GUI only. There is no batch/headless image-export mode yet; the harness takes screenshots of the window under Xvfb.
+- Batch export needs an X server (Xvfb on headless nodes). There is no EGL/off-screen rendering yet.
+- Batch mode is verified for `ufs` and `eagleglobal` only. `eaglelam` gives correct numbers but a wrong image (N2).
+  `eagle`, `ufsincr` and `mpidemo` have not been tested in batch mode.
+- Only single-time files have been tested. Time stepping (`-time` > 0, the GUI time slider) is not verified.
+- Verified with Docker (`starviewer:sif-test`). The same commands under Apptainer/Singularity have not been verified.
 - See "Known issues" in the [changelog](CHANGELOG.md).

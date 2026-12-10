@@ -48,6 +48,12 @@ class UFSTranslator : public BaseTranslator
         string* get_ndvNames(int n);
         string get_title() { return _title; };
 
+      //Batch API (see BaseTranslator)
+        int  batch_num_levels() override;
+        int  batch_get_level() override;
+        bool batch_set_level(int fileLevel, string& err) override;
+        bool batch_slice_stats(double& mn, double& mx, double& mean) override;
+
     public slots:
         void select0dVar(const QString& str);
         void select1dVar(const QString& str);

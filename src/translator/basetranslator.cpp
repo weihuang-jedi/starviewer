@@ -1,4 +1,8 @@
 #include <QtOpenGL>
+#include <QGuiApplication>
+#include <QScreen>
+
+#include <limits>
 
 #include "basetranslator.h"
 
@@ -67,6 +71,22 @@ BaseTranslator::BaseTranslator(ColorTable* ct, NVOptions* opt, QWidget* parent)
 
     locator = nullptr;
     light = nullptr;
+
+    // F7: the destructor deletes earth/coastline/windvector; models that never set
+    // them must not leave garbage behind.
+    earth = nullptr;
+    coastline = nullptr;
+    windvector = nullptr;
+    windVectorColorTable = nullptr;
+
+    sliderNspinX = nullptr;
+    sliderNspinY = nullptr;
+    sliderNspinZ = nullptr;
+    sliderNspinT = nullptr;
+
+    _minval = 0.0;
+    _maxval = 0.0;
+    _timestr = nullptr;
 
   //cout << "\tLeave functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
 }
@@ -531,6 +551,139 @@ void BaseTranslator::SaveImage(char *flnm)
     }
 }
 
+QImage BaseTranslator::renderToImage(int w, int h, QString* method)
+{
+    // Primary path: with auto buffer swap off, paintGL (including the QPainter labels)
+    // leaves the finished frame in the back buffer, which grabFrameBuffer() reads.
+    if(width() != w || height() != h)
+        cerr << "batch: widget is " << width() << "x" << height()
+             << ", requested " << w << "x" << h << endl;
+
+    makeCurrent();
+    bool oldSwap = autoBufferSwap();
+    setAutoBufferSwap(false);
+    updateGL();
+    QImage img = grabFrameBuffer(false);
+    setAutoBufferSwap(oldSwap);
+
+    if(method)
+        *method = "fb";
+
+    // Fallback: grab the window from the X server after a normal (swapped) redraw.
+    bool uniform = true;
+    if(!img.isNull())
+    {
+        QRgb first = img.pixel(0, 0);
+        for(int y = 0; y < img.height() && uniform; y += 4)
+            for(int x = 0; x < img.width(); x += 4)
+                if((img.pixel(x, y) & 0xffffff) != (first & 0xffffff))
+                {
+                    uniform = false;
+                    break;
+                }
+    }
+
+    if(img.isNull() || uniform)
+    {
+        cerr << "batch: frame buffer read gave " << (img.isNull() ? "a null" : "a uniform")
+             << " image, falling back to a window grab" << endl;
+        updateGL();
+        QCoreApplication::processEvents();
+        QScreen* screen = QGuiApplication::primaryScreen();
+        if(screen)
+        {
+            img = screen->grabWindow(winId()).toImage();
+            if(method)
+                *method = "window";
+        }
+    }
+
+    return img;
+}
+
+bool BaseTranslator::batch_select_variable(const string& name, string& err)
+{
+    // Look the name up in the translator's own lists first, so an unknown name never
+    // reaches the reader (ncReader::handle_error exits the process).
+    string available;
+    for(int dim = 2; dim <= 3; ++dim)
+    {
+        int nv = get_ndv(dim);
+        if(0 >= nv)
+            continue;
+
+        string* names = get_ndvNames(dim);   // new[]: released here (F20)
+        if(NULL == names)
+            continue;
+
+        bool found = false;
+        for(int i = 0; i < nv; ++i)
+        {
+            if(names[i] == name)
+                found = true;
+            if(available.find(" " + names[i] + ",") == string::npos)
+                available += " " + names[i] + ",";
+        }
+        delete[] names;
+
+        if(found)
+        {
+            if(2 == dim)
+                select2dVar(QString::fromStdString(name));
+            else
+                select3dVar(QString::fromStdString(name));
+            return true;
+        }
+    }
+
+    if(!available.empty())
+        available.erase(available.size() - 1);
+    err = "variable '" + name + "' is not in the file; available:" + available;
+    return false;
+}
+
+int BaseTranslator::batch_get_level()
+{
+    return (1 < batch_num_levels()) ? nvoptions->get_zsec() : 0;
+}
+
+bool BaseTranslator::batch_set_level(int fileLevel, string& err)
+{
+    int nlev = batch_num_levels();
+    if((0 > fileLevel) || (nlev <= fileLevel))
+    {
+        err = "level " + to_string(fileLevel) + " out of range: '" + _varname + "' has "
+            + to_string(nlev) + " level(s) (0.." + to_string(nlev - 1) + ")";
+        return false;
+    }
+
+    setValueZ(fileLevel);   // sets NV_STATUS_CHANGED (display-list cache)
+    return true;
+}
+
+bool BaseTranslator::batch_set_time(int t, string& err)
+{
+    int ntim = batch_num_times();
+    if((0 > t) || (ntim <= t))
+    {
+        err = "time " + to_string(t) + " out of range: file has " + to_string(ntim)
+            + " time" + ((1 == ntim) ? "" : "s");
+        return false;
+    }
+
+    setValueT(t);
+    return true;
+}
+
+bool BaseTranslator::batch_slice_stats(double& mn, double& mx, double& mean)
+{
+    // Generic: only the colour range is known.
+    mn = _minval;
+    mx = _maxval;
+    mean = std::numeric_limits<double>::quiet_NaN();
+    return false;
+}
+
 void BaseTranslator::update_frame()
 {
     updateGL();
@@ -565,6 +718,11 @@ void BaseTranslator::_set_current_time()
 
     _curFile = 0;
     _curTime = _glbTime;
+
+    // Models that never fill _nTimes (UFS: one file, _maxTime times) used to
+    // dereference NULL here (time slider / batch -time).
+    if(NULL == _nTimes)
+        return;
 
     for(n = 0; n < _maxFile; ++n)
     {
