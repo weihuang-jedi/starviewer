@@ -8,7 +8,20 @@ the data. It runs on HPC systems inside an Apptainer/Singularity container.
 
 *`pressfc` from the synthetic UFS test file, rendered headless (Xvfb + Mesa llvmpipe) in the harness.*
 
-## Quick start
+## Quick start with Docker (Linux or WSL)
+
+A self-contained image (StarViewer built in, map data included) comes from the top-level `Dockerfile`:
+
+```bash
+docker build -t starviewer .
+docker run --rm --user $(id -u):$(id -g) -v "$PWD:/work" starviewer demo     # -> ./starviewer-demo/*.png
+docker run --rm --user $(id -u):$(id -g) -v "$PWD:/work" starviewer \
+    -yaml /work/my.yaml -batch -var tmp2m -o /work/out.png                    # your own data
+```
+
+The GUI also works on WSLg. See [doc/docker.md](doc/docker.md) for WSL setup, YAML paths and the GUI command.
+
+## Quick start for development
 
 All commands run from the repository root and use the container wrapper, which selects Apptainer, Singularity,
 Docker or Podman (override with `SV_RUNTIME=`). See [`harness/README.md`](harness/README.md) for how to get or
@@ -54,6 +67,7 @@ EAGLE-LAM image is still wrong (known issue N2).
 
 - [User guide](doc/user-guide.md): starting and quitting the GUI, and batch export (options, exit codes, the
   `BATCH` line, the YAML `batch:` section, Xvfb).
+- [Docker and WSL](doc/docker.md): build the self-contained image, batch export and the GUI through WSLg.
 - [Developer guide](doc/developer-guide.md): source layout, build, unit tests and sanitizers
   (`SV_SANITIZE`, `SV_BUILD_TESTS`, `ctest`), synthetic test data.
 - [Comparison with ParaView and VAPOR](doc/comparison.md)
