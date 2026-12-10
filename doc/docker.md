@@ -133,6 +133,18 @@ docker run --rm --user $(id -u):$(id -g) \
 The StarViewer window appears on the Windows desktop. Quit with File → Quit (Ctrl+Q) or
 Ctrl+C in the terminal.
 
+**No data at hand?** The `mpidemo` model draws a built-in scene and ignores `input.data`, so the
+YAML shipped in the image is enough (no `/work` mount needed):
+
+```bash
+docker run --rm --user $(id -u):$(id -g) \
+    -e DISPLAY -v /mnt/wslg/.X11-unix:/tmp/.X11-unix \
+    starviewer -yaml yamlfiles/mpidemo-config.yaml
+```
+
+Pick `MPI` (or `Dummy`) in the 3-D variable list to draw it. `mpidemo` is GUI-only: in batch mode
+it renders an almost empty frame and exits with code 4.
+
 - Mount `/mnt/wslg/.X11-unix`, not `/tmp/.X11-unix`: on some WSL setups the latter is empty
   and the window cannot connect.
 - Rendering uses Mesa llvmpipe (CPU), which is fine for these grid sizes. GPU passthrough is
@@ -156,6 +168,8 @@ with the same mount (`-v "$PWD:/work"`).
 
 | Symptom | Fix |
 |---|---|
+| `no directory is mounted at /work` (exit 2) | mount with `-v "$PWD:/work"` (container side must be `/work`), or pass a folder: `demo /your/mount/out` |
+| `... is not writable by user` (exit 2) | add `--user $(id -u):$(id -g)` |
 | build: `data/ contains Git LFS pointers` | `git lfs install && git lfs pull`, then build again |
 | `config error: bad conversion` (exit 3) | YAML misses `application.name`/`version`, or a value has the wrong type |
 | `No such file or directory`, exit 255 | the file in `input.data` is not visible in the container: use the container path (`/work/...`) and check the `-v` mount |
