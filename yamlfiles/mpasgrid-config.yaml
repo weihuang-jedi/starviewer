@@ -12,8 +12,8 @@ coastline:
 
 mpas:
   static:
-    - /home/weihuang/work/MPAS-Model/data/x1.655362.grid.nc
+    - /mnt/c/Users/huang/work/MPAS-Model/data/x1.655362.grid.nc
 
   data:
-    - /home/weihuang/work/MPAS-Model/utils/partition_analysis.nc
+    - /mnt/c/Users/huang/work/MPAS-Model/utils/partition_analysis.nc
 
