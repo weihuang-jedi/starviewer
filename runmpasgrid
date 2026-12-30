@@ -49,9 +49,10 @@ yamlfile="yamlfiles/${model}-config.yaml"
 
 echo "yamlfile: $yamlfile"
 
-# Create a temporary wildcard cookie file
- touch /home/weihuang/work/tmp/xauth_wildcard
- xauth nlist $DISPLAY | sed -e 's/^..../ffff/' | xauth -f /home/weihuang/work/tmp/xauth_wildcard nmerge -
+# Clean up any stale cookie file first so xauth merges cleanly
+rm -f /home/weihuang/work/tmp/xauth_wildcard
+touch /home/weihuang/work/tmp/xauth_wildcard
+xauth nlist $DISPLAY | sed -e 's/^..../ffff/' | xauth -f /home/weihuang/work/tmp/xauth_wildcard nmerge -
 
 #for derecho
 #export STARVIEWERHOME=/contrib/Wei.Huang/src/nv/starviewer
@@ -88,7 +89,7 @@ singularity exec --cleanenv \
   -B /home \
   -B /dev/dri \
   -B /tmp/.X11-unix \
-  --env XAUTHORITY=/root/.Xauthority \
+  --env XAUTHORITY=/home/weihuang/work/tmp/xauth_wildcard \
   --env DISPLAY=${DISPLAY} \
   --env XDG_RUNTIME_DIR=$RUNTIME_DIR \
   --env QT_X11_NO_MITSHM=1 \
