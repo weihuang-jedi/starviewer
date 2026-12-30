@@ -1,0 +1,25 @@
+application:
+  name: StarViewer
+  model: mpas
+  version: 0.0.1
+
+earth:
+  name: data/earth.bmp
+
+coastline:
+  name: data/gshhg-shp-2.3.7/GSHHS_shp
+  resolution: c
+
+mpas:
+  static:
+    - /scratch3/NAGAPE/epic/Wei.Huang/src/nv/data/mpas/x1.10242.static.nc
+
+  data:
+    - /scratch3/NAGAPE/epic/Wei.Huang/src/nv/data/mpas/mpasout.2018-04-14_21.00.00.nc
+    - /scratch3/NAGAPE/epic/Wei.Huang/src/nv/data/mpas/mpasout.2018-04-14_22.00.00.nc
+    - /scratch3/NAGAPE/epic/Wei.Huang/src/nv/data/mpas/mpasout.2018-04-14_23.00.00.nc
+    - /scratch3/NAGAPE/epic/Wei.Huang/src/nv/data/mpas/mpasout.2018-04-15_00.00.00.nc
+    - /scratch3/NAGAPE/epic/Wei.Huang/src/nv/data/mpas/mpasout.2018-04-15_01.00.00.nc
+    - /scratch3/NAGAPE/epic/Wei.Huang/src/nv/data/mpas/mpasout.2018-04-15_02.00.00.nc
+    - /scratch3/NAGAPE/epic/Wei.Huang/src/nv/data/mpas/mpasout.2018-04-15_03.00.00.nc
+

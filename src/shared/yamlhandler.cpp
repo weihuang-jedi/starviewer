@@ -166,6 +166,31 @@ void YAMLHandler::read_yaml()
     {
         _incrfiles = get_files("increment", config);
     }
+
+    if (config["mpas"].IsDefined())
+    {
+        int n=0;
+
+        _mpasstaticfiles = config["mpas"]["static"].as<vector<string>>();
+
+        // for (const auto& df : _mpasstaticfiles)
+        // {
+        //     ++n;
+        //     cout << "MPAS static file #" << n << ": " << df << endl;
+        // }
+
+        _mpasdatafiles = config["mpas"]["data"].as<vector<string>>();
+
+        // Optional; on unless the file says false
+        if (config["mpas"]["show_core_numbers"])
+            _show_core_numbers = config["mpas"]["show_core_numbers"].as<bool>();
+
+        // for (const auto& df : _mpasdatafiles)
+        // {
+        //     ++n;
+        //     cout << "MPAS data file #" << n << ": " << df << endl;
+        // }
+    }
     // cout << "Leave Funciton: " << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
 }
 

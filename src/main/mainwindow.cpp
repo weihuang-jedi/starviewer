@@ -1,6 +1,9 @@
 #include "mpidemoparser.h"
 #include "ufsparser.h"
 #include "ufsincrparser.h"
+#include "ufsmom6parser.h"
+#include "mpasparser.h"
+#include "mpasgridparser.h"
 #include "eagleparser.h"
 #include "eagleglobalparser.h"
 #include "eaglelamparser.h"
@@ -33,6 +36,12 @@ MainWindow::MainWindow(string yamlfile, bool batch)
         userConfig = ModelType::UFS;
     else if(0 == tmpstr.compare("ufsincr"))
         userConfig = ModelType::UFSINCR;
+    }
+    else if(0 == tmpstr.compare("ufsmom6"))
+    {
+        nvoptions->set_model(UFSMOM6);
+        userConfig = ModelType::UFSMOM6;
+    }
     else if(0 == tmpstr.compare("mpidemo"))
         userConfig = ModelType::MPIDEMO;
     else if(0 == tmpstr.compare("eagle"))
@@ -43,6 +52,12 @@ MainWindow::MainWindow(string yamlfile, bool batch)
         userConfig = ModelType::EAGLELAM;
     else if(0 == tmpstr.compare("mpas"))
         userConfig = ModelType::MPAS;
+    }
+    else if(0 == tmpstr.compare("mpasgrid"))
+    {
+        nvoptions->set_model(MPASGRID);
+        userConfig = ModelType::MPASGRID;
+    }
 
     // Use the factory to generate the object
     myParser = ModelParserFactory::createParser(userConfig);
@@ -125,30 +140,40 @@ void MainWindow::_setup()
     switch(nvoptions->get_model())
     {
         case UFS:
+            setWindowTitle(tr("UFS LAT-LON"));
             ufs();
             break;
         case UFSINCR:
+            setWindowTitle(tr("UFS TILED INCREMENT"));
             ufsincr();
             break;
-        case MPIDEMO:
-            mpidemo();
+        case UFSMOM6:
+            setWindowTitle(tr("UFS MOM6 MODEL"));
+            ufsmom6();
+            break;
+        case MPAS:
+            setWindowTitle(tr("MPAS MODEL"));
+            mpas();
+            break;
+        case MPASGRID:
+            setWindowTitle(tr("MPAS GRID"));
+            mpasgrid();
             break;
         case EAGLE:
+            setWindowTitle(tr("EAGLE"));
             eagle();
             break;
 	case EAGLEGLOBAL:
+            setWindowTitle(tr("EAGLE GLOBAL"));
             eagleglobal();
             break;
 	case EAGLELAM:
+            setWindowTitle(tr("EAGLE LAM"));
             eaglelam();
             break;
-      //case MPAS:
-      //    mpas();
-      //    break;
-      //case POP:
-      //    pop();
-      //    break;
         default:
+            setWindowTitle(tr("demo MPI"));
+            mpidemo();
             // F6: unknown models are rejected in the constructor; no mpidemo fallback.
             break;
     }
@@ -161,11 +186,11 @@ void MainWindow::contextMenuEvent(QContextMenuEvent *event)
     // cout << "\nEnter function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
     QMenu menu(this);
 
-  //menu.addAction(wrfAct);
     menu.addAction(ufsAct);
     menu.addAction(ufsincrAct);
-  //menu.addAction(mpasAct);
-  //menu.addAction(popAct);
+    menu.addAction(ufsmom6Act);
+    menu.addAction(mpasAct);
+    menu.addAction(mpasgridAct);
     menu.addAction(mpidemoAct);
 
     menu.exec(event->globalPos());
@@ -203,6 +228,7 @@ void MainWindow::redo()
 
 void MainWindow::_setup_controlPanel()
 {
+    // cout << "\nEnter function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
     // Batch mode: the control panel is set up (the translator uses its sliders) but
     // never shown, so no top-level window can overlap the GL window.
     if(_batch)
@@ -210,6 +236,7 @@ void MainWindow::_setup_controlPanel()
 
     controlPanel->move(0, 0);
     controlPanel->show();
+    // cout << "Leave function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
 }
 
 void MainWindow::_setup_display()
@@ -260,6 +287,15 @@ void MainWindow::ufsincr()
     _setup_display();
 }
 
+void MainWindow::ufsmom6()
+{
+    setWindowTitle(tr("NV for UFS MOM6"));
+
+    _setup_controlPanel();
+
+    _setup_display();
+}
+
 void MainWindow::eagle()
 {
     setWindowTitle(tr("NV for EAGLE"));
@@ -267,6 +303,32 @@ void MainWindow::eagle()
     _setup_controlPanel();
 
     _setup_display();
+}
+
+void MainWindow::mpas()
+{
+    // cout << "\nEnter function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
+    setWindowTitle(tr("NV for MPAS"));
+
+    // cout << "\tfunction: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
+    _setup_controlPanel();
+
+    // cout << "\tfunction: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
+    _setup_display();
+    // cout << "Leave function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
+}
+
+void MainWindow::mpasgrid()
+{
+    // cout << "\nEnter function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
+    setWindowTitle(tr("MPASGRID"));
+
+    // cout << "\tfunction: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
+    _setup_controlPanel();
+
+    // cout << "\tfunction: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
+    _setup_display();
+    // cout << "Leave function: <" << __PRETTY_FUNCTION__ << ">, in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
 }
 
 void MainWindow::eagleglobal()
@@ -336,6 +398,16 @@ void MainWindow::createActions()
     aboutAct->setStatusTip(tr("Show the application's About box"));
     connect(aboutAct, SIGNAL(triggered()), this, SLOT(about()));
 
+    mpasAct = new QAction(tr("&MPAS"), this);
+  //mpasAct->setShortcut(QKeySequence::Global);
+    mpasAct->setStatusTip(tr("Try to activate 'mpas' application"));
+    connect(mpasAct, SIGNAL(triggered()), this, SLOT(mpas()));
+
+    mpasgridAct = new QAction(tr("&MPASGRID"), this);
+  //mpasgridAct->setShortcut(QKeySequence::Global);
+    mpasgridAct->setStatusTip(tr("Try to activate 'mpasgrid' application"));
+    connect(mpasgridAct, SIGNAL(triggered()), this, SLOT(mpasgrid()));
+
     eagleAct = new QAction(tr("&EAGLE"), this);
     eagleAct->setStatusTip(tr("Try to activate 'eagle' application"));
     connect(eagleAct, SIGNAL(triggered()), this, SLOT(eagle()));
@@ -353,13 +425,14 @@ void MainWindow::createActions()
     connect(ufsAct, SIGNAL(triggered()), this, SLOT(ufs()));
 
     ufsincrAct = new QAction(tr("&UFSINCR"), this);
+  //ufsincrAct->setShortcut(QKeySequence::Global);
     ufsincrAct->setStatusTip(tr("Try to activate 'ufsincr' application"));
     connect(ufsincrAct, SIGNAL(triggered()), this, SLOT(ufsincr()));
 
-  //popAct = new QAction(tr("&POP"), this);
-  //popAct->setShortcut(QKeySequence::Global);
-  //popAct->setStatusTip(tr("Try to activate 'pop' application"));
-  //connect(popAct, SIGNAL(triggered()), this, SLOT(pop()));
+    ufsmom6Act = new QAction(tr("&UFSMOM6"), this);
+  //ufsmom6Act->setShortcut(QKeySequence::Global);
+    ufsmom6Act->setStatusTip(tr("Try to activate 'ufsmom6' application"));
+    connect(ufsmom6Act, SIGNAL(triggered()), this, SLOT(ufsmom6()));
 
     // cout << "\t" << __PRETTY_FUNCTION__ << ", in file: <" << __FILE__ << ">, at line: " << __LINE__ << endl;
     mpidemoAct = new QAction(tr("&MPIDEMO"), this);
@@ -448,11 +521,11 @@ void MainWindow::createMenus()
     editMenu->addSeparator();
 
     appsMenu = menuBar()->addMenu(tr("&PlotTypes"));
-  //appsMenu->addAction(wrfAct);
     appsMenu->addAction(ufsAct);
     appsMenu->addAction(ufsincrAct);
-  //appsMenu->addAction(mpasAct);
-  //appsMenu->addAction(popAct);
+    appsMenu->addAction(ufsmom6Act);
+    appsMenu->addAction(mpasAct);
+    appsMenu->addAction(mpasgridAct);
     appsMenu->addAction(mpidemoAct);
     appsMenu->addSeparator();
 
@@ -530,6 +603,7 @@ void MainWindow::inspector_func()
     {
         case UFS:
         case MPAS:
+        case MPASGRID:
              inspectorWidget->set_lon(360);
              inspectorWidget->set_lat(180);
              break;

@@ -23,7 +23,9 @@ typedef enum
     NOMODEL = 0x0000,
     UFS     = 0x0001,
     UFSINCR = 0x0010,
+    UFSMOM6 = 0x0020,
     MPAS    = 0x0100,
+    MPASGRID = 0x0101,
     EAGLE   = 0x0200,
     EAGLEGLOBAL = 0x0201,
     EAGLELAM = 0x0202,
@@ -84,6 +86,7 @@ typedef enum
     NV_SUBSET,
     NV_HASMINMAX,
     NV_MPAS_SUBSET,
+    NV_MPASGRID_SUBSET,
     NV_RESET,
     NV_UPDATECOLORTABLE,
     NV_TRAJECTORY_ON,
@@ -92,6 +95,7 @@ typedef enum
     NV_TRAJECTORY_NARROWER,
     NV_CLIP_ON,
     NV_STATUS_CHANGED,
+    NV_CORENUMBERSON,
     NV_NUMBEROFCBS,
 } NV_cbType;
 

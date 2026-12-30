@@ -33,6 +33,10 @@ class YAMLHandler
 	vector<string> get_datafiles() { return _datafiles; };
 	vector<string> get_gridfiles() { return _gridfiles; };
 	vector<string> get_incrfiles() { return _incrfiles; };
+	vector<string> get_mom6files() { return _datafiles; };
+	vector<string> get_mpasdatafiles() { return _mpasdatafiles; };
+	vector<string> get_mpasstaticfiles() { return _mpasstaticfiles; };
+	bool get_show_core_numbers() { return _show_core_numbers; };
 
     private:
         YAML::Node config;
@@ -51,6 +55,9 @@ class YAMLHandler
 	vector<string> _datafiles;
 	vector<string> _gridfiles;
 	vector<string> _incrfiles;
+	vector<string> _mpasdatafiles;
+	vector<string> _mpasstaticfiles;
+	bool _show_core_numbers = true;
 };
 #endif
 

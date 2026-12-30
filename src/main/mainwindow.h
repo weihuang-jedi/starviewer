@@ -24,11 +24,12 @@
 #include "subsetWidget.h"
 #include "minmaxWidget.h"
 
-//#include "mpastranslator.h"
-//#include "poptranslator.h"
 #include "mpitranslator.h"
 #include "ufs_translator.h"
 #include "ufsincr_translator.h"
+#include "mpastranslator.h"
+#include "mpasgridtranslator.h"
+#include "mom6_translator.h"
 #include "eagle_translator.h"
 #include "eagleglobal_translator.h"
 #include "eaglelam_translator.h"
@@ -79,10 +80,12 @@ class MainWindow : public QMainWindow
         void about();
 
       //Applications
-      //void mpas();
         void mpidemo();
         void ufs();
         void ufsincr();
+        void ufsmom6();
+        void mpas();
+        void mpasgrid();
         void eagle();
         void eagleglobal();
         void eaglelam();
@@ -107,7 +110,6 @@ class MainWindow : public QMainWindow
         Light* light;
 
         BaseTranslator* translator;
-
         ControlWidget* controlPanel;
         DisplayWidget* display;
         AnimationWidget* animationWidget;
@@ -153,7 +155,9 @@ class MainWindow : public QMainWindow
 
         QAction *ufsAct;
         QAction *ufsincrAct;
-      //QAction *mpasAct;
+        QAction *ufsmom6Act;
+        QAction *mpasAct;
+        QAction *mpasgridAct;
         QAction *eagleAct;
         QAction *eagleglobalAct;
         QAction *eaglelamAct;
