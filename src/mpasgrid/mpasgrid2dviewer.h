@@ -90,7 +90,9 @@ class MPASGrid2dViewer
 
         void _draw_cross(double radius);
         void _draw_triangle(double radius);
+        bool _partition_middle(const MpasPartition& part, int n, pnt3d& mid);
         void _draw_partition_numbers(const MpasPartition& part, double radius);
+        void _draw_flat_partition_numbers(const MpasPartition& part, double height);
 
         pnt3d latlon2xyz(double lon, double lat);
         pnt3d latlon2flat(double lon, double lat);
