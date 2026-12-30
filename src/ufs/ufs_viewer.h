@@ -41,8 +41,7 @@ class UFS2dViewer : public QGLWidget
 {
 
     public:
-        UFS2dViewer(ColorTable* ct, NVOptions* opt);
-        UFS2dViewer(ColorTable* ct, NVOptions* opt, const char* bmpflnm, ncReader* nchandler);
+        UFS2dViewer(ColorTable* ct, ColorTable *wvct, NVOptions* opt, Earth* earth, ncReader* nchandler);
        ~UFS2dViewer();
 
         void draw();
@@ -64,6 +63,9 @@ class UFS2dViewer : public QGLWidget
         float get_minval() { return _valmin; };
         float get_maxval() { return _valmax; };
 
+        int drawn_level();
+        bool slice_stats(double& mn, double& mx, double& mean);
+
     protected:
         ColorTable* colorTable;
         UFSGeometry* geometry;
@@ -74,7 +76,6 @@ class UFS2dViewer : public QGLWidget
         Lister* lister;
         Locator* locator;
         NVOptions* nvoptions;
-	// WindVector* windvector;
 	unique_ptr<WindVector> windvector;
 
         string _varname;

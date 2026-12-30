@@ -2,47 +2,14 @@
 
 #include <vector>
 #include <memory>
+#include <cmath>
+#include <limits>
 
 #include "ufs_viewer.h"
 
-UFS2dViewer::UFS2dViewer(ColorTable *ct, NVOptions* opt)
+UFS2dViewer::UFS2dViewer(ColorTable *ct, ColorTable *wvct, NVOptions* opt, Earth* e, ncReader* nchandler)
 {
-    colorTable = ct;
-    nvoptions = opt;
-
-    texture1d = new Texture1d();
-    texture1d->set_colors(ct->get_clen(), ct->get_cmap());
-    texture1d->set_name(ct->get_name());
-
-    _var = NULL;
- 
-    earth = new Earth();
-
-    nvoptions->set_xsec(0);
-    nvoptions->set_ysec(0);
-    nvoptions->set_zsec(0);
-
-    _nlon = 360;
-    _nlat = 180;
-    _nlev = 1;
-
-    oneover = 1.0 / 180.0;
-    deg2rad = 3.1415926535897932 * oneover;
-
-    lister = new Lister();
-    lister->setup(361, 181, 121);
-
-    locator = NULL;
-    // windvector = new WindVector(ct, opt);
-    // windvector = make_unique<WindVector>(ct, opt);
-    windvector.reset(new WindVector(ct, opt));
-
-    previoustimelevel = -1;
-    current_timelevel = 0;
-}
-
-UFS2dViewer::UFS2dViewer(ColorTable *ct, NVOptions* opt, const char* bmpflnm, ncReader* nchandler)
-{
+    // cout << "\nEnter " << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
     colorTable = ct;
     nvoptions = opt;
 
@@ -53,10 +20,8 @@ UFS2dViewer::UFS2dViewer(ColorTable *ct, NVOptions* opt, const char* bmpflnm, nc
     _var = NULL;
 
     ncfile = nchandler;
-    earth = new Earth(bmpflnm, ncfile);
-    // windvector = new WindVector(ct, opt);
-    // windvector = make_unique<WindVector>(ct, opt);
-    windvector.reset(new WindVector(ct, opt));
+    earth = e;
+    windvector.reset(new WindVector(wvct, opt));
 
     nvoptions->set_xsec(0);
     nvoptions->set_ysec(0);
@@ -75,16 +40,16 @@ UFS2dViewer::UFS2dViewer(ColorTable *ct, NVOptions* opt, const char* bmpflnm, nc
 
     previoustimelevel = -1;
     current_timelevel = 0;
+    // cout << "Leave " << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
 }
 
 UFS2dViewer::~UFS2dViewer()
 {
-    locator->turnOff();
+    if(locator)
+        locator->turnOff();
 
-    delete earth;
     delete lister;
     delete texture1d;
-    // delete windvector;
 }
 
 void UFS2dViewer::set_geometry(UFSGeometry *gm)
@@ -176,7 +141,7 @@ void UFS2dViewer::draw()
     if(current_timelevel >= geometry->get_nt())
         return;
 
-    if((geometry->get_nlev() <= nvoptions->get_zsec()) && (0 > nvoptions->get_zsec()))
+    if((geometry->get_nlev() <= nvoptions->get_zsec()) || (0 > nvoptions->get_zsec()))
         return;
 
 #if 0
@@ -199,9 +164,11 @@ void UFS2dViewer::draw()
     pltvar = &_var[current_timelevel * _nlon * _nlat * _nlev];
 
   //cout << "\t" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
-    zcl = lister->get_zid(nvoptions->get_zsec());
-    ycl = lister->get_yid(nvoptions->get_ysec());
-    xcl = lister->get_xid(nvoptions->get_xsec());
+    // R13/F11: same key as set_zid() in the display functions (drawn_level())
+    zcl = lister->get_zid(drawn_level());
+    // x/y planes are stored at slider-1 (i = xs-1, j = ys-1 in the plane functions)
+    ycl = lister->get_yid(nvoptions->get_ysec()-1);
+    xcl = lister->get_xid(nvoptions->get_xsec()-1);
 
   //makeCurrent();
   //Clear screen and Z-buffer
@@ -330,17 +297,16 @@ void UFS2dViewer::_lonlat2xyz_texture(double lon, double lat,
 
 void UFS2dViewer::_sphereDisplay()
 {
-    int i, j, k, k1;
+    int i, j, k;
     size_t mpos, npos;
 
     double sv = 1.0;
     double fact;
     double radius = 1.001;
 
-    k1 = nvoptions->get_zsec()+1;
-    k = _nlev-k1;
+    k = drawn_level();   // F11: one formula for drawing, cache key and batch stats
     radius = _k2r(k);
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     zcl = glGenLists(1);
   //glNewList(zcl, GL_COMPILE);
@@ -390,32 +356,32 @@ void UFS2dViewer::_sphereDisplay()
 
 void UFS2dViewer::_flatDisplay()
 {
-    int i, j, k, k1;
+    int i, j, k;
     size_t mpos, npos;
     double sv = 1.0;
     double fact;
     double height = 0.0;
 
-    k1 = nvoptions->get_zsec()+1;
-    k = _nlev-k1;
+    k = drawn_level();   // F11: one formula for drawing, cache key and batch stats
     height = _k2h(k);
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     zcl = glGenLists(1);
   //glNewList(zcl, GL_COMPILE);
     glNewList(zcl, GL_COMPILE_AND_EXECUTE);
     lister->set_zid(k, zcl);
 
-    glPushMatrix();
-    glClearColor(1.0, 1.0, 1.0, 1.0);
-  //OpenGL should normalize normal vectors
-    glEnable(GL_NORMALIZE);
-    glEnable(GL_TEXTURE_1D);
-    glBindTexture(GL_TEXTURE_1D, texture1d->get_textureID());
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glNormal3f(0.0, 0.0, -1.0);
-
     if(k < _nlev || 1 == _nlev) {
+      glPushMatrix();
+      glClearColor(1.0, 1.0, 1.0, 1.0);
+
+      // OpenGL should normalize normal vectors
+      glEnable(GL_NORMALIZE);
+      glEnable(GL_TEXTURE_1D);
+      glBindTexture(GL_TEXTURE_1D, texture1d->get_textureID());
+      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+      glNormal3f(0.0, 0.0, -1.0);
+
       for(j = 1; j < _nlat; ++j)
       {
         mpos = (k*_nlat+(j-1))*_nlon;
@@ -445,6 +411,21 @@ void UFS2dViewer::_flatDisplay()
         glEnd();
       }
 
+      glDisable(GL_TEXTURE_1D);
+      glPopMatrix();
+
+      // cout << "\nEnter file: <" << __FILE__ << ">, function: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << endl;
+
+      GLfloat line_width = 1.0;
+
+      glPushMatrix();
+      glClearColor(1.0, 1.0, 1.0, 1.0);
+      // --- ADD THIS LINE TO FIX COLOR ---
+      glDisable(GL_LIGHTING);
+      // glEnable(GL_COLOR_MATERIAL);
+      // glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
+      glDisable(GL_TEXTURE_2D);
+
       // cout << "functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
       // cout << "\tnvoptions->get_cb(NV_VECTORON): " << nvoptions->get_cb(NV_VECTORON) << endl;
       if(nvoptions->get_cb(NV_VECTORON))
@@ -453,10 +434,9 @@ void UFS2dViewer::_flatDisplay()
       }
 
       coastline->drawOnPlane(height+0.01);
+      glPopMatrix();
+      glEnable(GL_LIGHTING);
     }
-
-    glDisable(GL_TEXTURE_1D);
-    glPopMatrix();
     glEndList();
 }
 
@@ -572,6 +552,9 @@ void UFS2dViewer::reset_texture1d(ColorTable *ct)
     texture1d->reset();
     texture1d->set_colors(ct->get_clen(), ct->get_cmap());
     texture1d->set_name(ct->get_name());
+
+    // Cached display lists bind the old texture: rebuild them on the next draw (R12)
+    nvoptions->set_cb(NV_STATUS_CHANGED, true);
 }
 
 void UFS2dViewer::draw_sphere_grids()
@@ -669,7 +652,7 @@ void UFS2dViewer::_display_Yflat_plane(int ys)
     for(k = 0; k < _nlev; ++k)
         height[k] = _k2h(k);
 
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     ycl = glGenLists(1);
   //glNewList(ycl, GL_COMPILE);
@@ -732,7 +715,7 @@ void UFS2dViewer::_sphereXplane(int xs)
     for(k = 0; k < _nlev; ++k)
         radius[k] = _k2r(k);
 
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     xcl = glGenLists(1);
   //glNewList(xcl, GL_COMPILE);
@@ -784,7 +767,7 @@ void UFS2dViewer::_sphereYplane(int ys)
     for(k = 0; k < _nlev; ++k)
         radius[k] = _k2r(k);
 
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     ycl = glGenLists(1);
   //glNewList(ycl, GL_COMPILE);
@@ -841,7 +824,7 @@ void UFS2dViewer::_display_Xflat_plane(int xs)
     for(k = 0; k < _nlev; ++k)
         height[k] = _k2h(k);
 
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     xcl = glGenLists(1);
   //glNewList(xcl, GL_COMPILE);
@@ -882,7 +865,7 @@ void UFS2dViewer::_display_Xflat_plane(int xs)
 
 void UFS2dViewer::_sphereBump()
 {
-    int i, j, k, k1;
+    int i, j, k;
     size_t mpos, npos;
     double sv = 1.0;
     double alpha, fact;
@@ -890,13 +873,12 @@ void UFS2dViewer::_sphereBump()
     double magnifier = 0.125;
     double radius = 1.0;
 
-    k1 = nvoptions->get_zsec()+1;
-    k = _nlev-k1;
+    k = drawn_level();   // F11: one formula for drawing, cache key and batch stats
   //cout << "\n" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
   //cout << "\t_varname: <" << _varname << ">, lev = " << k << endl;
 
     // sv = 1.0 / (_valmax - _valmin);
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     zcl = glGenLists(1);
   //glNewList(zcl, GL_COMPILE);
@@ -958,7 +940,7 @@ void UFS2dViewer::_sphereBump()
 
 void UFS2dViewer::_flatBump()
 {
-    int i, j, k, k1;
+    int i, j, k;
     size_t mpos, npos;
     double sv = 1.0;
     double alpha, fact;
@@ -966,14 +948,13 @@ void UFS2dViewer::_flatBump()
     double magnifier = 0.125;
     double rlat;
 
-    k1 = nvoptions->get_zsec()+1;
-    k = _nlev-k1;
+    k = drawn_level();   // F11: one formula for drawing, cache key and batch stats
 
   //cout << "\n" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
   //cout << "\t_varname: <" << _varname << ">, lev = " << k << endl;
 
     // sv = 1.0 / (_valmax - _valmin);
-    sv = 1.0 / (_valmax - _valmin);
+    sv = inv_range(_valmin, _valmax);
 
     zcl = glGenLists(1);
   //glNewList(zcl, GL_COMPILE);
@@ -1138,3 +1119,57 @@ void UFS2dViewer::setup_wind(float* u, float* v)
     windvector->setup(_nlon, _nlat, _nlev, _u, _v);
 }
 
+
+// F11: the level index (into the file's level dimension) that is drawn. Slider/zsec 0
+// is the last file level (bottom), so k = _nlev - (zsec+1).
+int UFS2dViewer::drawn_level()
+{
+    return _nlev - (nvoptions->get_zsec()+1);
+}
+
+// Batch statistics of the drawn slice (current time, drawn_level()), double
+// accumulation, NaN skipped. Same offset as draw(): (t*_nlev + k)*_nlat*_nlon.
+bool UFS2dViewer::slice_stats(double& mn, double& mx, double& mean)
+{
+    mn = mx = mean = std::numeric_limits<double>::quiet_NaN();
+
+    if(NULL == _var)
+        return false;
+
+    int k = drawn_level();
+    int t = nvoptions->get_tsec();
+    if((0 > k) || (_nlev <= k) || (0 > t) || (geometry->get_nt() <= t))
+        return false;
+
+    size_t nsquare = (size_t) _nlat * _nlon;
+    const float* slice = &_var[((size_t) t * _nlev + k) * nsquare];
+
+    double sum = 0.0;
+    size_t count = 0;
+    for(size_t n = 0; n < nsquare; ++n)
+    {
+        double v = slice[n];
+        if(std::isnan(v))
+            continue;
+        if(0 == count)
+        {
+            mn = v;
+            mx = v;
+        }
+        else
+        {
+            if(v < mn)
+                mn = v;
+            if(v > mx)
+                mx = v;
+        }
+        sum += v;
+        ++count;
+    }
+
+    if(0 == count)
+        return false;
+
+    mean = sum / count;
+    return true;
+}

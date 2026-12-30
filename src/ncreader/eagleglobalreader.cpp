@@ -17,12 +17,15 @@ EagleGlobalReader::EagleGlobalReader(string flnm) {
  
 // empty deconstructor method
 EagleGlobalReader::~EagleGlobalReader() {
+    // Every owned array is released exactly once and nulled (R2: _time was deleted twice).
     delete[] _time;
+    _time = nullptr;
     delete[] _longitude;
+    _longitude = nullptr;
     delete[] _latitude;
-
-    if (NULL != _dimsize) delete[] _dimsize;
-    if (NULL != _time) delete[] _time;
+    _latitude = nullptr;
+    delete[] _dimsize;
+    _dimsize = nullptr;
 
     dim_names.clear();
     var_names.clear();
@@ -98,8 +101,10 @@ string EagleGlobalReader::getfilename() {
 }
  
 void EagleGlobalReader::close() {
-   // Close the file.
+   // Close the file (a second call is a no-op).
+   if (ncid < 0) return;
    status = nc_close(ncid);
+   ncid = -1;
    if (status != NC_NOERR) handle_error(status);
 }
  

@@ -29,8 +29,8 @@ class UFSGridReader : public NCBaseReader
     void get_var_info() override;
 
   protected:
-    float* _geolon;
-    float* _geolat;
+    float* _geolon = nullptr;
+    float* _geolat = nullptr;
 
     int _nlon;
     int _nlat;

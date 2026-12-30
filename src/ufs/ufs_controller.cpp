@@ -1,30 +1,47 @@
 #include "ufs_controller.h"
 
-UFSController::UFSController(ColorTable *ct, NVOptions* opt,
-                                 const char *fn, bool isList)
+#include <algorithm>
+#include <cstdlib>
+#include <stdexcept>
+
+UFSController::UFSController(ColorTable *ct, ColorTable *wvct, NVOptions* opt,
+                             Earth* earth, CoastLine* cl,
+                             const char *fn, bool isList)
 {
+    // cout << "\nEnter functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     string sfn = string(fn);
 
+    // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     colorTable = ct;
+    // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     nvoptions = opt;
+    // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
+    coastline = cl;
+    // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     strcpy(_flnm, fn);
 
+    // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     geometry = new UFSGeometry();
+    // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     geometry->set_name(sfn);
-
-    coastline = new CoastLine();
   
     _maxFile = 1;
     _ntim = 1;
 
+    // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     ncfile = new ncReader(fn);
-
-    ufs_viewer = NULL;
+    // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
+    ufs_viewer = new UFS2dViewer(colorTable, wvct, nvoptions, earth, ncfile);
+    // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
+    ufs_viewer->set_coastline(cl);
+    // cout << "Leave functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
 }
 
 UFSController::~UFSController()
 {
-    delete coastline;
+    if(getenv("SV_DEBUG_SHUTDOWN"))
+        cerr << "shutdown: ~UFSController" << endl;
+
     delete ncfile;
     
     if(NULL != ufs_viewer)
@@ -51,16 +68,6 @@ void UFSController::_print1d(T* var, int nl)
 void UFSController::setup()
 {
     int n;
-    char bmpflnm[1024];
-    const char* path = getenv("STARVIEWERHOME");
-    if (path == nullptr) {
-        cout << "ERROR: STARVIEWERHOME not set!" << endl;
-        throw(errno);
-    }
-    strcpy(bmpflnm, path);
-    strcat(bmpflnm, "/data/earth.bmp");
-
-  //_ntimes = ncfile->get_ntimes();
 
     // cout << "\nEnter functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
 
@@ -93,8 +100,14 @@ void UFSController::setup()
     geometry->set_has2dLat(false);
 
     // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-  //_varname = string("sst");
-    _varname = string("hgtsfc");
+    // F9: hgtsfc if the file has it, otherwise the first 2-D variable.
+    vector<string> v2dnames = ncfile->getV2dNames();
+    if(v2dnames.end() != std::find(v2dnames.begin(), v2dnames.end(), string("hgtsfc")))
+        _varname = string("hgtsfc");
+    else if(!v2dnames.empty())
+        _varname = v2dnames[0];
+    else
+        throw std::runtime_error(string("no 2-D variable in ") + _flnm);
 
     _sphere = false;
     _initialized = false;
@@ -104,18 +117,14 @@ void UFSController::setup()
     _curTime = 0;
     _preFile = _curFile;
 
-    // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    ufs_viewer = new UFS2dViewer(colorTable, nvoptions, bmpflnm, ncfile);
-
   //ufs_viewer->set_lister(&lister[0]);
     // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     // cout << "\tvarname:" << _varname << endl;
 
     _value = ncfile->get_fv(_varname.c_str());
     _title = _varname;
+    _initialized = true;   // so the next set*varname releases this array
 
-    // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    ufs_viewer->set_coastline(coastline);
     // cout << "\tfunctions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     ufs_viewer->set_geometry(geometry);
   //ufs_3dviewer->set_geoufs_(geoufs_);
@@ -141,7 +150,10 @@ void UFSController::set1dvarname(string vn)
     _tvalue = 0;
 
     if(_initialized)
-        free(_value);
+    {
+        delete[] _value;
+        _value = nullptr;
+    }
 
     _value = ncfile->get_fv(vn.c_str());
     _title = vn;
@@ -169,7 +181,10 @@ void UFSController::set2dvarname(string vn)
     _tvalue = 0;
 
     if(_initialized)
-        free(_value);
+    {
+        delete[] _value;
+        _value = nullptr;
+    }
 
     _value = ncfile->get_fv(vn.c_str());
     _title = vn;
@@ -197,7 +212,10 @@ void UFSController::set3dvarname(string vn)
     _tvalue = 0;
 
     if(_initialized)
-        free(_value);
+    {
+        delete[] _value;
+        _value = nullptr;
+    }
 
     _value = ncfile->get_fv(vn.c_str());
     _title = vn;
@@ -289,7 +307,10 @@ void UFSController::set_fileNtime(int nf, int nt)
     if(_preFile != _curFile)
     {
         if(_initialized)
-            free(_value);
+        {
+            delete[] _value;
+            _value = nullptr;
+        }
 
         _value = ncfile->get_fv(_varname.c_str());
         _title = _varname;

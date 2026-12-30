@@ -25,7 +25,6 @@
 #include <QString>
 #include <QTimer>
 
-#include "yamlhandler.h"
 #include "sliderNspin.h"
 #include "controlWidget.h"
 #include "basetranslator.h"
@@ -36,7 +35,7 @@ class UFSTranslator : public BaseTranslator
     Q_OBJECT                                             //  Qt magic macro
     public:
         UFSTranslator(ColorTable* ct, NVOptions* opt,
-                      string flnm, QWidget* parent=0);	//  Constructor
+                      YAMLHandler *yamlHandler, QWidget* parent=0);	//  Constructor
        ~UFSTranslator();				//  Destructor
     
         void show();
@@ -48,6 +47,12 @@ class UFSTranslator : public BaseTranslator
         int get_ndv(int n);
         string* get_ndvNames(int n);
         string get_title() { return _title; };
+
+      //Batch API (see BaseTranslator)
+        int  batch_num_levels() override;
+        int  batch_get_level() override;
+        bool batch_set_level(int fileLevel, string& err) override;
+        bool batch_slice_stats(double& mn, double& mx, double& mean) override;
 
     public slots:
         void select0dVar(const QString& str);
@@ -68,6 +73,7 @@ class UFSTranslator : public BaseTranslator
     private:
         UFSController* ufs_controller;
         UFSGeometry* geometry;
+	ColorTable* wvct;
 
         QOpenGLShaderProgram m_shaderProgram;
         QOpenGLVertexArrayObject m_vao;

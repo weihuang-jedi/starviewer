@@ -1,0 +1,13 @@
+# Keep the build context small: only src/, colormaps/, data/, yamlfiles/,
+# docker/ and harness/scripts/make_test_data.py are used by the Dockerfile.
+.git
+*.sif
+build
+build-*
+harness/out
+harness/testdata
+harness/container
+doc
+**/*.o
+**/*.a
+**/*.so

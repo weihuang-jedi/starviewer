@@ -16,7 +16,7 @@ class EagleReader {
     // declare field or class variable filename to
     // be used in constructor
     string filename; 
-    int ncid;
+    int ncid = -1;
     int varid;
     int status;
 
@@ -32,8 +32,8 @@ class EagleReader {
     // double* _x;
     // double* _y;
 
-    float* _longitude;
-    float* _latitude;
+    float* _longitude = nullptr;
+    float* _latitude = nullptr;
 
     void _get_dim_info();
     void _get_var_info();

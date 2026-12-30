@@ -1,0 +1,8 @@
+# LeakSanitizer suppressions for StarViewer GUI/batch runs under ASan (SV_SANITIZE=ON).
+# Only third-party libraries are suppressed; StarViewer's own leaks must stay visible.
+# The reader unit tests (ctest / sv_tests) must be leak-clean WITHOUT this file.
+#   LSAN_OPTIONS=suppressions=harness/compare/lsan.supp
+leak:libQt5*
+leak:libGLX_mesa
+leak:libgallium*
+leak:libfontconfig

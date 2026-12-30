@@ -284,7 +284,10 @@ void EagleGlobalTranslator::selectColorMap(const QString& str)
 
 int EagleGlobalTranslator::get_ndv(int n)
 {
-    return eagleglobal_controller->get_ndv(n);
+    // Must match get_ndvNames() (the data-variable list). The controller's get_ndv()
+    // counts every NetCDF variable (time, latitude, ...), so callers indexing the
+    // get_ndvNames() array with it read past the end (ControlWidget start-up crash).
+    return (int) eagleglobal_controller->get_varlist().size();
 }
 
 string* EagleGlobalTranslator::get_ndvNames(int n)

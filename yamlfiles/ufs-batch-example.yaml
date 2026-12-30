@@ -1,0 +1,43 @@
+# Example: headless batch export of the synthetic UFS test file.
+#
+#   harness/scripts/sv-container.sh testdata      # writes harness/testdata/ufs_synth.nc
+#   xvfb-run -a starviewer -yaml yamlfiles/ufs-batch-example.yaml -batch
+#
+# All paths are RELATIVE TO THE CURRENT DIRECTORY (run starviewer from the repo root),
+# not relative to this YAML file.
+
+application:
+  name: StarViewer
+  model: ufs
+  version: 0.0.1
+
+earth:
+  name: data/earth.bmp
+
+coastline:
+  name: data/gshhg-shp-2.3.7/GSHHS_shp/c/GSHHS_c_L1.shp
+  resolution: c
+
+windvector:
+  path: colormaps/   # must have slash at the end.
+  name: vector
+
+input:
+  data:
+    - harness/testdata/ufs_synth.nc
+
+# Optional batch section; every key is optional and command line options win
+# (-o, -var, -level, -time, -width, -height, -colormap). batch.output is only used
+# when -o is not given, and batch mode still needs -batch.
+batch:
+  output: harness/out/batch/from-yaml.png
+  var: tmp
+  level: 10          # NetCDF index along pfull (0 = first level in the file)
+  time: 0
+  width: 1024
+  height: 768
+  colormap: BlWhRe   # $STARVIEWERHOME/colormaps/<name>.rgb
+  view:
+    flat: false      # true: lat-lon map instead of the globe
+    colorbar: true
+    background: black   # black | white

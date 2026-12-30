@@ -1,0 +1,11 @@
+# Test layer on top of the exact .sif copy (starviewer:sif from sif2docker.sh).
+# Leaves the .sif's libraries untouched and adds only the headless test tools the harness needs:
+# Xvfb, glxinfo, ImageMagick, and python3 netCDF4/numpy (for make_test_data.py).
+#   docker build -t starviewer:sif-test -f harness/container/Dockerfile.sif-test harness/container
+ARG BASE=starviewer:sif
+FROM ${BASE}
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        xvfb xauth mesa-utils imagemagick x11-utils python3-netcdf4 python3-numpy \
+    && rm -rf /var/lib/apt/lists/*
+ENV QT_X11_NO_MITSHM=1
