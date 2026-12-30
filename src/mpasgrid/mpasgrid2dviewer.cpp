@@ -94,14 +94,14 @@ void MPASGrid2dViewer::_initialize()
 void MPASGrid2dViewer::draw()
 {
     // cout << "\nEnter" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
-    zcl = lister->get_zid(nvoptions->get_zsec());
-
     if(nvoptions->get_cb(NV_RESET))
     {
         _subsetVertices.clear();
         nvoptions->set_cb(NV_RESET, false);
         reset();
     }
+
+    zcl = lister->get_zid(nvoptions->get_zsec());
 
     if(nvoptions->get_cb(NV_MPASGRID_SUBSET))
     {
@@ -303,13 +303,18 @@ void MPASGrid2dViewer::_sphereDisplay()
     }
     glEnd();
 
+    // 3. White CPU core (MPI rank) number in the middle of each region
+    if(nvoptions->get_cb(NV_CORENUMBERSON))
+        _draw_partition_numbers(part, radius + 0.012);
+
     glPopAttrib();
 
     glPopMatrix();
 
     glEndList();
 
-    lister->set_zid(k, zcl);
+    // k was reused as a loop counter above, so ask for the level again
+    lister->set_zid(nvoptions->get_zsec(), zcl);
     cout << "Leave " << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
 }
 #else
@@ -868,6 +873,117 @@ void MPASGrid2dViewer::_draw_triangle(double radius)
     }
 
     glPopMatrix();
+}
+
+// Write each partition's number (0-based, the MPI rank) in the middle of its region.
+// The digits are line strokes laid on the sphere with north up, so they turn with
+// the globe, and the depth test hides those on the far side.
+void MPASGrid2dViewer::_draw_partition_numbers(const MpasPartition& part, double radius)
+{
+    // Each digit is one polyline of x,y pairs in a box 2 wide and 4 high.
+    static const char* digits[10] = {
+        "10010314232110",     "0314100020",     "0314230020", "042412211001",
+        "21011410",           "24040212211000", "24020110211201",
+        "042410",             "120314231201102112", "00222314031223"
+    };
+
+    int np = part.numPartitions();
+    int maxEdges        = geometry->get_maxEdges();
+    int* nEdgesOnCell   = geometry->get_nEdgesOnCell();
+    int* verticesOnCell = geometry->get_verticesOnCell();
+
+    // Digit height follows the average region size; u is one step of the digit box.
+    double u = 0.40 * sqrt(4.0 * GL_PI / np) / 6.0;
+    double cellsize = sqrt(4.0 * GL_PI / part.numCells());
+
+    // Test against the globe's depth, but don't let the dark edge block the white
+    glDepthMask(GL_FALSE);
+
+    for(int n = 0; n < np; ++n)
+    {
+        if(part.cellCount(n) < 1)
+            continue;
+
+        // Middle of the region: the average of its cells' corners, put back on the sphere.
+        pnt3d mid = {0.0, 0.0, 0.0};
+        for(int k = 0; k < part.cellCount(n); ++k)
+        {
+            int c = part.cellIndex(n, k);
+            for(int i = 0; i < nEdgesOnCell[c]; ++i)
+            {
+                pnt3d p = geometry->polar2xyz(verticesOnCell[i + c * maxEdges], 1.0);
+                mid.x += p.x;
+                mid.y += p.y;
+                mid.z += p.z;
+            }
+        }
+        double len = sqrt(mid.x*mid.x + mid.y*mid.y + mid.z*mid.z);
+        if(len < 1.0e-12)
+            continue;
+        mid = nvop(mid, len);
+
+        // The average can fall outside a strongly curved region; then use its nearest cell.
+        double best = 1.0e30;
+        pnt3d nearest = mid;
+        for(int k = 0; k < part.cellCount(n); ++k)
+        {
+            pnt3d p = geometry->polar2xyz(verticesOnCell[part.cellIndex(n, k) * maxEdges], 1.0);
+            double d = (p.x-mid.x)*(p.x-mid.x) + (p.y-mid.y)*(p.y-mid.y) + (p.z-mid.z)*(p.z-mid.z);
+            if(d < best)
+            {
+                best = d;
+                nearest = p;
+            }
+        }
+        if(sqrt(best) > 1.5 * cellsize)
+            mid = nearest;
+
+        // East and north directions at that point (y is the polar axis)
+        pnt3d east = {1.0, 0.0, 0.0};
+        len = sqrt(mid.x*mid.x + mid.z*mid.z);
+        if(len > 1.0e-6)
+        {
+            east.x =  mid.z / len;
+            east.z = -mid.x / len;
+        }
+        pnt3d north;
+        north.x = mid.y*east.z - mid.z*east.y;
+        north.y = mid.z*east.x - mid.x*east.z;
+        north.z = mid.x*east.y - mid.y*east.x;
+
+        string label = to_string(n);
+        double x0 = -0.5 * (3.0 * label.size() - 1.0);
+
+        // A wider dark pass first, so white stays readable on pale regions
+        for(int pass = 0; pass < 2; ++pass)
+        {
+            double r = radius + 0.001 * pass;
+            glLineWidth(pass ? 1.8f : 4.5f);
+            if(pass)
+                glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+            else
+                glColor4f(0.0f, 0.0f, 0.0f, 0.8f);
+
+            for(size_t j = 0; j < label.size(); ++j)
+            {
+                glBegin(GL_LINE_STRIP);
+                for(const char* s = digits[label[j] - '0']; *s; s += 2)
+                {
+                    double a = u * (x0 + 3.0*j + (s[0] - '0'));
+                    double b = u * ((s[1] - '0') - 2.0);
+                    pnt3d p;
+                    p.x = mid.x + a*east.x + b*north.x;
+                    p.y = mid.y + a*east.y + b*north.y;
+                    p.z = mid.z + a*east.z + b*north.z;
+                    len = sqrt(p.x*p.x + p.y*p.y + p.z*p.z) / r;
+                    glVertex3d(p.x/len, p.y/len, p.z/len);
+                }
+                glEnd();
+            }
+        }
+    }
+
+    glDepthMask(GL_TRUE);
 }
 
 void MPASGrid2dViewer::_flatSubset()

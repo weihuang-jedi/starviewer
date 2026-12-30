@@ -11,6 +11,9 @@ coastline:
   resolution: c
 
 mpas:
+  # Write each CPU core (MPI rank) number in white on its region: true or false
+  show_core_numbers: true
+
   static:
     - /mnt/c/Users/huang/work/MPAS-Model/data/x1.655362.grid.nc
 

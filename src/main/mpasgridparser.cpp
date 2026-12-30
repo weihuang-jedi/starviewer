@@ -13,6 +13,8 @@ void MPASGridParser::parse(YAMLHandler *yamlHandler, NVOptions* nvoptions,
     // cout << "enter <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
     // cout << "\t static_flnm: <" << static_flnm << ">, data_flnm: <" << data_flnm << ">" << endl;
 
+    nvoptions->set_cb(NV_CORENUMBERSON, yamlHandler->get_show_core_numbers());
+
     mpasgridtranslator = new MPASGridTranslator(colorTable, nvoptions, static_flnm, data_flnm);
 
     mpasgridtranslator->setup();

@@ -23,6 +23,8 @@
 
 using namespace std;
 
+class MpasPartition;
+
 class MPASGrid2dViewer
 {
     public:
@@ -88,6 +90,7 @@ class MPASGrid2dViewer
 
         void _draw_cross(double radius);
         void _draw_triangle(double radius);
+        void _draw_partition_numbers(const MpasPartition& part, double radius);
 
         pnt3d latlon2xyz(double lon, double lat);
         pnt3d latlon2flat(double lon, double lat);

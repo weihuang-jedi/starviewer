@@ -95,6 +95,7 @@ typedef enum
     NV_TRAJECTORY_NARROWER,
     NV_CLIP_ON,
     NV_STATUS_CHANGED,
+    NV_CORENUMBERSON,
     NV_NUMBEROFCBS,
 } NV_cbType;
 
