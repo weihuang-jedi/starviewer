@@ -49,6 +49,23 @@ yamlfile="yamlfiles/${model}-config.yaml"
 
 echo "yamlfile: $yamlfile"
 
+# Use the folder this script is in, whatever the machine or current directory
+export STARVIEWERHOME="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+cd "${STARVIEWERHOME}" || exit 1
+mkdir -p /home/weihuang/work/tmp
+
+# Stop early, naming the file, if any input is missing
+missing=0
+datafiles=$(sed -n 's/^ *- *\(\/.*\.nc\) *$/\1/p' "${yamlfile}")
+for f in ${datafiles} \
+         global_hierarchical.part.160 starviewer.sif build/main/starviewer; do
+    if [ ! -r "$f" ]; then
+        echo "ERROR: missing file: $f"
+        missing=1
+    fi
+done
+[ $missing -eq 0 ] || exit 1
+
 # Clean up any stale cookie file first so xauth merges cleanly
 rm -f /home/weihuang/work/tmp/xauth_wildcard
 touch /home/weihuang/work/tmp/xauth_wildcard
@@ -65,15 +82,20 @@ xauth nlist $DISPLAY | sed -e 's/^..../ffff/' | xauth -f /home/weihuang/work/tmp
 #export CONTAINER_DIR=${STARVIEWERHOME}
 #export CONTAINER_BINDINGS="-B /scratch3 -B /scratch4 -B /scratch5"
 #export RUNTIME_DIR=/scratch5/purged/Wei.Huang/tmp/runtime-dir
-#for VMware
- export STARVIEWERHOME=/home/weihuang/work/starviewer
+#for VMware and WSL (STARVIEWERHOME is set above)
  export CONTAINER_DIR=${STARVIEWERHOME}
  export RUNTIME_DIR=/home/weihuang/work/tmp/runtime-dir
  export CONTAINER_SIF=${CONTAINER_DIR}/starviewer.sif
 
 # Add graphic driver bindings for VMware
 #export CONTAINER_BINDINGS="-B /scratch3 -B /scratch4 -B /scratch5"
-export CONTAINER_BINDINGS="-B /usr/lib:/usr/lib -B /dev/dri -B /tmp/.X11-unix"
+export CONTAINER_BINDINGS="-B /home -B ${STARVIEWERHOME} -B /tmp/.X11-unix"
+# The container must also see the folders that hold the data files
+for f in ${datafiles}; do
+    CONTAINER_BINDINGS="${CONTAINER_BINDINGS} -B $(dirname "$f")"
+done
+# WSL has no /dev/dri; drawing is done in software (llvmpipe) either way
+[ -e /dev/dri ] && CONTAINER_BINDINGS="${CONTAINER_BINDINGS} -B /dev/dri"
 
  if [ ! -d $RUNTIME_DIR ]; then
      mkdir -p $RUNTIME_DIR
@@ -86,9 +108,7 @@ export CONTAINER_BINDINGS="-B /usr/lib:/usr/lib -B /dev/dri -B /tmp/.X11-unix"
 
 singularity exec --cleanenv \
   --hostname $(hostname) \
-  -B /home \
-  -B /dev/dri \
-  -B /tmp/.X11-unix \
+  ${CONTAINER_BINDINGS} \
   --env XAUTHORITY=/home/weihuang/work/tmp/xauth_wildcard \
   --env DISPLAY=${DISPLAY} \
   --env XDG_RUNTIME_DIR=$RUNTIME_DIR \

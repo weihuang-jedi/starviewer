@@ -252,7 +252,7 @@ void MPASGrid2dViewer::_sphereDisplay()
             norm = nvop(pnt, radius);
             glNormal3d(norm.x, norm.y, norm.z);
 
-            for (i = 1; i < nEdgesOnCell[c]; ++i) {
+            for (i = 0; i < nEdgesOnCell[c]; ++i) {
                 v = verticesOnCell[i + c * maxEdges];
                 pnt = geometry->polar2xyz(v, radius);
                 glVertex3d(pnt.x, pnt.y, pnt.z);

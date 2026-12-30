@@ -55,7 +55,7 @@ void MPASGridGeometry::setup()
     // cout << "\t_hmin = " << _hmin << ", _hmax = " << _hmax << endl;
 
   //CELLSONVERTEX is 1 based.  Fix that.
-    for(n = 0; n < _vertexDegree * _nVertices; ++n)
+    for(n = 0; n < _maxEdges * _nCells; ++n)
     {
         _verticesOnCell[n] = _verticesOnCell[n] - 1;
     }
