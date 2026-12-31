@@ -36,12 +36,8 @@ MainWindow::MainWindow(string yamlfile, bool batch)
         userConfig = ModelType::UFS;
     else if(0 == tmpstr.compare("ufsincr"))
         userConfig = ModelType::UFSINCR;
-    }
     else if(0 == tmpstr.compare("ufsmom6"))
-    {
-        nvoptions->set_model(UFSMOM6);
         userConfig = ModelType::UFSMOM6;
-    }
     else if(0 == tmpstr.compare("mpidemo"))
         userConfig = ModelType::MPIDEMO;
     else if(0 == tmpstr.compare("eagle"))
@@ -52,12 +48,8 @@ MainWindow::MainWindow(string yamlfile, bool batch)
         userConfig = ModelType::EAGLELAM;
     else if(0 == tmpstr.compare("mpas"))
         userConfig = ModelType::MPAS;
-    }
     else if(0 == tmpstr.compare("mpasgrid"))
-    {
-        nvoptions->set_model(MPASGRID);
         userConfig = ModelType::MPASGRID;
-    }
 
     // Use the factory to generate the object
     myParser = ModelParserFactory::createParser(userConfig);

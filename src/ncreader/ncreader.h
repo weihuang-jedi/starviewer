@@ -67,11 +67,10 @@ class ncReader {
     int _ntim;
     int _nfull;
     int _nhalf;
-    int _nchars;
+    int _nchars = 0;
 
     float _missing_value;
     bool _has_missing_value;
-    int _nchars = 0;
  
   public:
     // declare constructor and deconstructor methods
