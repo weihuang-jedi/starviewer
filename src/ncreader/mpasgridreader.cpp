@@ -65,6 +65,7 @@ void MPASGridReader::get_var_info() {
 
     num_v2ds = 0;
     num_v3ds = 0;
+    _rankvar_names.clear();
     v2d_names.resize(num_vars);
     v3d_names.resize(num_vars);
     // Get Variables
@@ -79,6 +80,9 @@ void MPASGridReader::get_var_info() {
 
 	var_names[n] = var_name;
         // cout << "  - " << var_name << " Type: " << var_type << ", ndims: " << var_ndims << endl;
+        if ((1 == var_ndims) && (dim_names[var_dimids[0]] == "n_partitions")
+            && ((NC_FLOAT == var_type) || (NC_DOUBLE == var_type)))
+            _rankvar_names.push_back(var_name);
         if (2 == var_ndims) {
 	    v2d_names[num_v2ds] = var_name;
             num_v2ds++;

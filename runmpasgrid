@@ -57,8 +57,9 @@ mkdir -p /mnt/c/Users/huang/work/tmp
 # Stop early, naming the file, if any input is missing
 missing=0
 datafiles=$(sed -n 's/^ *- *\(\/.*\.nc\) *$/\1/p' "${yamlfile}")
-for f in ${datafiles} \
-         global_hierarchical.part.160 starviewer.sif build/main/starviewer; do
+partition=$(sed -n 's/^ *partition: *\([^ #]*\).*$/\1/p' "${yamlfile}")
+for f in ${datafiles} ${partition} \
+         starviewer.sif build/main/starviewer; do
     if [ ! -r "$f" ]; then
         echo "ERROR: missing file: $f"
         missing=1
@@ -91,7 +92,7 @@ xauth nlist $DISPLAY | sed -e 's/^..../ffff/' | xauth -f /mnt/c/Users/huang/work
 #export CONTAINER_BINDINGS="-B /scratch3 -B /scratch4 -B /scratch5"
 export CONTAINER_BINDINGS="-B /home -B ${STARVIEWERHOME} -B /mnt/c/Users/huang/work/tmp -B /tmp/.X11-unix"
 # The container must also see the folders that hold the data files
-for f in ${datafiles}; do
+for f in ${datafiles} ${partition:+$(readlink -f "${partition}")}; do
     CONTAINER_BINDINGS="${CONTAINER_BINDINGS} -B $(dirname "$f")"
 done
 # WSL has no /dev/dri; drawing is done in software (llvmpipe) either way

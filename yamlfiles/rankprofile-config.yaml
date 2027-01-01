@@ -1,0 +1,24 @@
+# Color the globe by what each MPI rank measured: ./runmpasgrid -m rankprofile
+# Make the data file with mpas-utils/make_rank_profile.py.
+application:
+  name: StarViewer
+  model: mpasgrid
+  version: 0.0.1
+
+earth:
+  name: data/earth.bmp
+
+coastline:
+  name: data/gshhg-shp-2.3.7/GSHHS_shp
+  resolution: c
+
+mpas:
+  # Write each MPI rank number in white on its region: true or false
+  show_core_numbers: true
+
+  # The grid file of the run
+  static:
+    - /home/weihuang/mpas/meshes/x1.10242/x1.10242.grid.nc
+
+  data:
+    - /home/weihuang/mpas/rank_profile.nc

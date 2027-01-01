@@ -20,10 +20,9 @@
 #include "evaluator.h"
 #include "locator.h"
 #include "nvoptions.h"
+#include "mpasgridpartition.h"
 
 using namespace std;
-
-class MpasPartition;
 
 class MPASGrid2dViewer
 {
@@ -37,6 +36,9 @@ class MPASGrid2dViewer
 
         void reset();
         void setup(string vn, int* var);
+        // Color each partition by its value, or by group if values is NULL
+        void setup_values(string vn, const float* values);
+        void set_partition(const MpasPartition& part) { _part = part; };
         void set_geometry(MPASGridGeometry* gm);
         void set_mpaspartition(MPASGridReader* pg) { mpaspartition = pg; };
         void reset_texture1d(ColorTable *ct);
@@ -45,8 +47,8 @@ class MPASGrid2dViewer
 
         void set_locator(Locator* l) { locator = l; };
 
-        int get_minval() { return _minval; };
-        int get_maxval() { return _maxval; };
+        double get_minval() { return _minval; };
+        double get_maxval() { return _maxval; };
 
     protected:
         Locator* locator;
@@ -75,8 +77,13 @@ class MPASGrid2dViewer
 
         int* _var;
 
-        int  _minval, _workMinVal;
-        int  _maxval, _workMaxVal;
+        double _minval = 0.0;
+        double _maxval = 0.0;
+        int  _workMinVal;
+        int  _workMaxVal;
+
+        MpasPartition _part;
+        const float* _rankvalues = NULL;
 
         void _initialize();
         void _evaluate(int* var);
@@ -88,6 +95,7 @@ class MPASGrid2dViewer
 
         void _sphereDisplay();
 
+        void _set_partition_color(int n);
         void _draw_cross(double radius);
         void _draw_triangle(double radius);
         bool _partition_middle(const MpasPartition& part, int n, pnt3d& mid);

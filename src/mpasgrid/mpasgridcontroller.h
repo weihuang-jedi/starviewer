@@ -17,7 +17,7 @@ class MPASGridController
 {
     public:
         MPASGridController(ColorTable *ct, NVOptions* opt,
-		           string static_flnm, string data_flnm);
+		           string static_flnm, string data_flnm, string partition_flnm);
        ~MPASGridController();
 
         int get_nCells() { return geometry->get_nCells(); };
@@ -53,8 +53,12 @@ class MPASGridController
         void set_fileNtime(int nf, int nt);
         void setup();
 
-        int get_minval() { return _minval; };
-        int get_maxval() { return _maxval; };
+        double get_minval() { return _minval; };
+        double get_maxval() { return _maxval; };
+
+        // One value per partition, or NULL when coloring by partition group
+        const float* get_rankvalues() { return _rankvalues; };
+        int get_n_partitions() { return ncdata->get_n_partitions(); };
 
 	bool is2d(string vn);
 	bool is3d(string vn);
@@ -84,15 +88,17 @@ class MPASGridController
         int _curTime;
         int _tvalue;
 
-        bool _initialized;
-
         int* _grdsize;
         int* _varsize;
         int* _ntimes;
 
-        int* _value;
-        int _minval;
-        int _maxval;
+        string _partition_flnm;
+        float* _rankvalues = NULL;
+        double _minval = 0.0;
+        double _maxval = 0.0;
+
+        void _load_partition();
+        void _select_variable(string vn);
 
         void _set_glbTime();
 };

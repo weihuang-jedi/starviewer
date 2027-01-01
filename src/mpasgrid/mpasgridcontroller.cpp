@@ -2,8 +2,10 @@
 #include "mpasgridcontroller.h"
 
 MPASGridController::MPASGridController(ColorTable *ct, NVOptions* opt,
-   		                       string static_flnm, string data_flnm)
+   		                       string static_flnm, string data_flnm,
+                                       string partition_flnm)
 {
+    _partition_flnm = partition_flnm;
     colorTable = ct;
     nvoptions = opt;
 
@@ -15,7 +17,6 @@ MPASGridController::MPASGridController(ColorTable *ct, NVOptions* opt,
     _glbTime = 0;
     _curTime = 0;
 
-    _value = NULL;
     mpasgrid2dviewer = NULL;
 
     geometry = new MPASGridGeometry();
@@ -66,8 +67,7 @@ MPASGridController::~MPASGridController()
     delete ncstatic;
     delete ncdata;
 
-    if(NULL != _value)
-        free(_value);
+    delete[] _rankvalues;
 
     if(NULL != _ntimes)
         free(_ntimes);
@@ -78,8 +78,6 @@ MPASGridController::~MPASGridController()
 
 void MPASGridController::setup()
 {
-    _initialized = false;
-
     _tvalue = 0;
 
     // cout << "\nEnter <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
@@ -89,11 +87,10 @@ void MPASGridController::setup()
 
     mpasgrid2dviewer = new MPASGrid2dViewer(colorTable, nvoptions);
 
-    _value = ncdata->get_iv(_varname.c_str());
-
     mpasgrid2dviewer->set_geometry(geometry);
     mpasgrid2dviewer->set_mpaspartition(ncdata);
-    mpasgrid2dviewer->setup(_varname, _value);
+    _load_partition();
+    _select_variable(_varname);
 
     // cout << "Leave <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
 }
@@ -133,105 +130,84 @@ bool MPASGridController::is3d(string vn)
     return is3d;
 }
 
-void MPASGridController::set1dvarname(string vn)
+// Read which partition (MPI rank) owns each cell. Stops the program if it cannot be drawn.
+void MPASGridController::_load_partition()
 {
-    _varname = vn;
+    MpasPartition part;
+    int np = ncdata->get_n_partitions();
+    bool has_values = (0 < ncdata->getRankVarNames().size());
 
+    vector<int> owner;
+    if(_partition_flnm.empty() || has_values)
+    {
+        int* iv = ncdata->get_iv("partition_assignment");
+        owner.assign(iv, iv + ncdata->get_total_cells());
+        delete[] iv;
+    }
+
+    bool ok;
+    if(_partition_flnm.empty())
+        ok = part.assign(owner, np);
+    else
+        ok = part.load(_partition_flnm);
+
+    // Values belong to the partition of the run they came from
+    if(ok && has_values && ((part.numPartitions() != np) || (part.cellPartitions() != owner)))
+    {
+        cerr << "WARNING: " << _partition_flnm << " is not the partition that the data file's values belong to;"
+             << " using the one in the data file." << endl;
+        ok = part.assign(owner, np);
+    }
+
+    if(! ok)
+        exit(1);
+
+    if(part.numCells() != geometry->get_nCells())
+    {
+        cerr << "ERROR: the partition has " << part.numCells() << " cells but the grid file has "
+             << geometry->get_nCells() << endl;
+        exit(1);
+    }
+
+    mpasgrid2dviewer->set_partition(part);
+}
+
+// Color by a per-partition variable, or by partition group for any other name.
+void MPASGridController::_select_variable(string vn)
+{
+    vector<string> names = ncdata->getRankVarNames();
+    bool is_value = (names.end() != find(names.begin(), names.end(), vn));
+
+    _varname = is_value ? vn : string("pic");
     _tvalue = 0;
-
-    if(_initialized && (NULL != _value))
-        free(_value);
-
-    _value = ncdata->get_iv(vn.c_str());
-
-    _initialized = true;
-
-  //cout << "\nfile: " << __FILE__ << ", line: " << __LINE__ << endl;
-  //cout << "setup for <" << vn << ">" << endl;
-
-    mpasgrid2dviewer->set_geometry(geometry);
-    mpasgrid2dviewer->setup(vn, _value);
-
     _curFile = 0;
     _curTime = 0;
     _glbTime = 0;
     geometry->set_nt(1);
-    // geometry->set_nt(_ntimes[_curFile]);
 
-    // _minval = mpasgrid2dviewer->get_minval();
-    // _maxval = mpasgrid2dviewer->get_maxval();
+    float* values = is_value ? ncdata->get_fv(vn.c_str()) : NULL;
+    mpasgrid2dviewer->setup_values(_varname, values);
+
+    delete[] _rankvalues;
+    _rankvalues = values;
+
+    _minval = mpasgrid2dviewer->get_minval();
+    _maxval = mpasgrid2dviewer->get_maxval();
+}
+
+void MPASGridController::set1dvarname(string vn)
+{
+    _select_variable(vn);
 }
 
 void MPASGridController::set2dvarname(string vn)
 {
-    // cout << "\nEnter functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    // cout << "setup for <" << vn << ">" << endl;
-    _varname = vn;
-
-    _tvalue = 0;
-
-    if(_initialized && (NULL != _value))
-        free(_value);
-
-    // cout << "\t" << __PRETTY_FUNCTION__ << ": line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    _value = ncdata->get_iv(vn.c_str());
-
-    _initialized = true;
-
-    // cout << "\t" << __PRETTY_FUNCTION__ << ": line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    // cout << "\tnis2d(" << vn << ") = " << is2d(vn) << endl;
-
-    mpasgrid2dviewer->set_geometry(geometry);
-    // cout << "\t" << __PRETTY_FUNCTION__ << ": line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    mpasgrid2dviewer->setup(vn, _value);
-
-    // cout << "\t" << __PRETTY_FUNCTION__ << ": line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    _curFile = 0;
-    _curTime = 0;
-    _glbTime = 0;
-    geometry->set_nt(1);
-
-    // cout << "\t" << __PRETTY_FUNCTION__ << ": line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    // _minval = mpas2dviewer->get_minval();
-    // _maxval = mpas2dviewer->get_maxval();
-
-    // cout << "Leave functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
+    _select_variable(vn);
 }
 
 void MPASGridController::set3dvarname(string vn)
 {
-    // cout << "\nEnter functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    // cout << "setup for <" << vn << ">" << endl;
-    _varname = vn;
-
-    _tvalue = 0;
-
-    if(_initialized && (NULL != _value))
-        free(_value);
-
-    // cout << "\t" << __PRETTY_FUNCTION__ << ": line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    _value = ncdata->get_iv(vn.c_str());
-
-    _initialized = true;
-
-    // cout << "\t" << __PRETTY_FUNCTION__ << ": line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    // cout << "\tnis2d(" << vn << ") = " << is2d(vn) << endl;
-
-    mpasgrid2dviewer->set_geometry(geometry);
-    // cout << "\t" << __PRETTY_FUNCTION__ << ": line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    mpasgrid2dviewer->setup(vn, _value);
-
-    // cout << "\t" << __PRETTY_FUNCTION__ << ": line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    _curFile = 0;
-    _curTime = 0;
-    _glbTime = 0;
-    geometry->set_nt(1);
-
-    // cout << "\t" << __PRETTY_FUNCTION__ << ": line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
-    // _minval = mpasgrid2dviewer->get_minval();
-    // _maxval = mpasgrid2dviewer->get_maxval();
-
-    // cout << "Leave functions: <" << __PRETTY_FUNCTION__ << ">, line: " << __LINE__ << ", file: <" << __FILE__ << ">" << endl;
+    _select_variable(vn);
 }
 
 void MPASGridController::set_colorTable(ColorTable *ct)
@@ -243,7 +219,7 @@ int MPASGridController::get_ndv(int n)
 {
     int ndv = 0;
     if(n == 2)
-        ndv = ncdata->getNumV2ds();
+        ndv = get_ndvNames(n).size();
     else if(n == 3)
         ndv = ncdata->getNumV3ds();
     return ndv;
@@ -253,7 +229,12 @@ vector<string> MPASGridController::get_ndvNames(int n)
 {
     vector<string> varnames;
     if(n == 2)
+    {
+        // "pic" (color by partition group), then the values to color by
         varnames = ncdata->getV2dNames();
+        vector<string> names = ncdata->getRankVarNames();
+        varnames.insert(varnames.end(), names.begin(), names.end());
+    }
     else if(n == 3)
         varnames = ncdata->getV3dNames();
     return varnames;
@@ -276,19 +257,11 @@ void MPASGridController::set_fileNtime(int nf, int nt)
 
     if(_preFile != _curFile)
     {
-        if(_initialized && (NULL != _value))
-            free(_value);
-
         ncdata->select_file(nf);
-
-        _value = ncdata->get_iv(_varname.c_str());
         _title = string("MPASGrid");
-        _initialized = true;
     }
 
     _preFile = _curFile;
-
-    mpasgrid2dviewer->setup(_varname, _value);
 }
 
 void MPASGridController::_set_glbTime()

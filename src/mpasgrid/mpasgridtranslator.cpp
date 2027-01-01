@@ -33,7 +33,7 @@ void MPASGridTranslator::setup()
 {
     // cout << "\nEnter Funciton: " << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
     mpasgridcontroller = new MPASGridController(colorTable, nvoptions,
-                                                _static_flnm, _data_flnm);
+                                                _static_flnm, _data_flnm, _partition_flnm);
     // cout << "\t" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
     mpasgridcontroller->setup();
 
@@ -55,9 +55,7 @@ void MPASGridTranslator::setup()
 
     // cout << "\t" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
     // cout << "\t_varname: " << _varname << endl;
-    mpasgridcontroller->set2dvarname(_varname);
-
-    _varname = mpasgridcontroller->get_varname();
+    _select(_varname);
     // cout << "\t_varname: " << _varname << endl;
 
     nvoptions->set_xsec(-1);
@@ -114,9 +112,43 @@ void MPASGridTranslator::writeFrameInfo()
     }
 }
 
+void MPASGridTranslator::_select(string vn)
+{
+    mpasgridcontroller->set2dvarname(vn);
+    _varname = mpasgridcontroller->get_varname();
+    _minval = mpasgridcontroller->get_minval();
+    _maxval = mpasgridcontroller->get_maxval();
+}
+
+bool MPASGridTranslator::batch_slice_stats(double& mn, double& mx, double& mean)
+{
+    const float* v = mpasgridcontroller->get_rankvalues();
+    if(NULL == v)
+        return BaseTranslator::batch_slice_stats(mn, mx, mean);
+
+    int np = mpasgridcontroller->get_n_partitions();
+    mn = _minval;
+    mx = _maxval;
+    mean = 0.0;
+    for(int n = 0; n < np; ++n)
+        mean += v[n] / np;
+    return true;
+}
+
 void MPASGridTranslator::createVarInfo()
 {
     _varinfo = "Dim cells="+QString::number(geometry->get_nCells());
+
+    const float* v = mpasgridcontroller->get_rankvalues();
+    if(NULL != v)
+    {
+        int np = mpasgridcontroller->get_n_partitions();
+        double mn, mx, mean;
+        batch_slice_stats(mn, mx, mean);
+        _varinfo += "\nmin=" + QString::number(mn) + " (rank " + QString::number(min_element(v, v + np) - v)
+                  + "), max=" + QString::number(mx) + " (rank " + QString::number(max_element(v, v + np) - v)
+                  + "), mean=" + QString::number(mean);
+    }
 }
 
 void MPASGridTranslator::writeVarInfo()
@@ -160,7 +192,7 @@ void MPASGridTranslator::select2dVar(const QString& str)
  
     _varname = str.toStdString();
 
-    mpasgridcontroller->set1dvarname(_varname);
+    _select(_varname);
     _title = mpasgridcontroller->get_title();
 
     sliderNspinX->set_max(360);
@@ -183,7 +215,7 @@ void MPASGridTranslator::select3dVar(const QString& str)
 {
     _varname = str.toStdString();
 
-    mpasgridcontroller->set3dvarname(_varname);
+    _select(_varname);
     _title = mpasgridcontroller->get_title();
 
   //cout << "\nfile: " << __FILE__ << ", line: " << __LINE__ << endl;

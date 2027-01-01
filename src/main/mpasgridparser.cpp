@@ -16,6 +16,7 @@ void MPASGridParser::parse(YAMLHandler *yamlHandler, NVOptions* nvoptions,
     nvoptions->set_cb(NV_CORENUMBERSON, yamlHandler->get_show_core_numbers());
 
     mpasgridtranslator = new MPASGridTranslator(colorTable, nvoptions, static_flnm, data_flnm);
+    mpasgridtranslator->set_partition_flnm(yamlHandler->get_partition_file());
 
     mpasgridtranslator->setup();
     mpasgridtranslator->set_light(light);

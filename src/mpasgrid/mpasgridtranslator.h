@@ -31,6 +31,10 @@ class MPASGridTranslator : public BaseTranslator
         void set_static_flnm(string s) { _static_flnm = s; };
         void set_data_flnm(string s) { _data_flnm = s; };
 
+        void set_partition_flnm(string s) { _partition_flnm = s; };
+
+        bool batch_slice_stats(double& mn, double& mx, double& mean);
+
         void set_light(Light* l);
         void set_locator(Locator* l);
 
@@ -61,6 +65,9 @@ class MPASGridTranslator : public BaseTranslator
         bool _flat;
         string _static_flnm;
         string _data_flnm;
+        string _partition_flnm;
+
+        void _select(string vn);
 
         void sphereVertex(int i, int j);
 

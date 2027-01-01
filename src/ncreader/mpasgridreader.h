@@ -24,14 +24,18 @@ class MPASGridReader : public NCBaseReader
     int get_n_partitions() { return _n_partitions; };
     int get_max_cells_per_partition() { return _max_cells_per_partition; };
 
+    // Real-valued variables with one value per partition (MPI rank)
+    vector<string> getRankVarNames() { return _rankvar_names; };
+
     void exploreFile() override;
     void get_dim_info() override;
     void get_var_info() override;
 
   protected:
-    int _total_cells;
-    int _n_partitions;
-    int _max_cells_per_partition;
+    int _total_cells = 0;
+    int _n_partitions = 0;
+    int _max_cells_per_partition = 0;
+    vector<string> _rankvar_names;
 
     // Inside your Viewer/Reader class definition or constructor:
     unordered_map<std::string, int*> _dimMap;

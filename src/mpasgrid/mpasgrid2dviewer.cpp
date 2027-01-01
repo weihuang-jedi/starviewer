@@ -81,6 +81,38 @@ void MPASGrid2dViewer::setup(string vn, int *var)
     // cout << "Leave" << __PRETTY_FUNCTION__ << ", file: " << __FILE__ << ", line: " << __LINE__ << endl;
 }
 
+void MPASGrid2dViewer::setup_values(string vn, const float* values)
+{
+    reset();
+
+    _varname = vn;
+    _rankvalues = values;
+    _minval = _maxval = 0.0;
+
+    if(NULL != values)
+    {
+        int np = _part.numPartitions();
+        _minval = *min_element(values, values + np);
+        _maxval = *max_element(values, values + np);
+    }
+}
+
+// Color of partition n. Values use the same color table entries as the color bar,
+// which leaves out the first two.
+void MPASGrid2dViewer::_set_partition_color(int n)
+{
+    if(NULL == _rankvalues)
+    {
+        glColor3fv(_part.colorPtr(n));
+        return;
+    }
+
+    int nc = colorTable->get_clen() - 2;
+    double f = (_maxval > _minval) ? (_rankvalues[n] - _minval) / (_maxval - _minval) : 0.5;
+    int i = max(0, min(nc - 1, (int) (f * nc)));
+    glColor3fv(colorTable->get_cmap() + 3 * (i + 2));
+}
+
 void MPASGrid2dViewer::reset()
 {
     lister->reinitialize(361, 181, 1);
@@ -217,20 +249,12 @@ void MPASGrid2dViewer::_sphereDisplay()
 
     glPushMatrix();
 
-    MpasPartition part;
-    // if (!part.load("x1.655362.graph.info.part.40", -1, 4)) {
-    // if (!part.load("x1.655362.graph.info.part.160", -1, 4)) {
-    if (!part.load("global_hierarchical.part.160", -1, 4)) {
-        return;
-    }
-
+    const MpasPartition& part = _part;
     int n_partitions = part.numPartitions();
     int n_total_cells = part.numCells();
     int max_cells_per_partition = part.maxCellsPerPartition();
     const int* nic = part.nicPtr();
     const int* current_var_ptr = part.cellsPtr();
-
-    part.buildHierarchicalColors(4);
 
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
@@ -240,7 +264,7 @@ void MPASGrid2dViewer::_sphereDisplay()
     glPolygonOffset(-1.0f, -1.0f);
 
     for (n = 0; n < n_partitions; ++n) {
-        glColor3fv(part.colorPtr(n));
+        _set_partition_color(n);
 
         for (k = 0; k < nic[n]; ++k) {
             c = current_var_ptr[k + n * max_cells_per_partition];
@@ -464,9 +488,7 @@ void MPASGrid2dViewer::_flatDisplay()
     if(0 < zcl)
         return;
 
-    MpasPartition part;
-    if(!part.load("global_hierarchical.part.160", -1, 4))
-        return;
+    const MpasPartition& part = _part;
 
     locator->set_height(height);
 
@@ -490,7 +512,7 @@ void MPASGrid2dViewer::_flatDisplay()
     glBegin(GL_TRIANGLES);
     for(int n = 0; n < part.numPartitions(); ++n)
     {
-        glColor3fv(part.colorPtr(n));
+        _set_partition_color(n);
 
         for(int k = 0; k < part.cellCount(n); ++k)
         {
@@ -580,6 +602,10 @@ void MPASGrid2dViewer::reset_texture1d(ColorTable *ct)
     texture1d->reset();
     texture1d->set_colors(ct->get_clen(), ct->get_cmap());
     texture1d->set_name(ct->get_name());
+
+    // The stored drawing holds the old colors
+    if(NULL != _rankvalues)
+        reset();
 }
 
 pnt3d MPASGrid2dViewer::latlon2xyz(double lat, double lon)
@@ -762,7 +788,8 @@ bool MPASGrid2dViewer::_partition_middle(const MpasPartition& part, int n, pnt3d
 void MPASGrid2dViewer::_draw_partition_numbers(const MpasPartition& part, double radius)
 {
     // Digit height follows the average region size; u is one step of the digit box.
-    double u = 0.40 * sqrt(4.0 * GL_PI / part.numPartitions()) / 6.0;
+    // Larger digits than for 40 regions would cut into the sphere.
+    double u = 0.40 * sqrt(4.0 * GL_PI / max(40, part.numPartitions())) / 6.0;
 
     // Test against the globe's depth, but don't let the dark edge block the white
     glDepthMask(GL_FALSE);

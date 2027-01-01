@@ -61,7 +61,25 @@ public:
             return false;
         }
 
-        n_partitions_ = (target_parts > 0) ? target_parts : (max_part_seen + 1);
+        return assign(cell_partitions, (target_parts > 0) ? target_parts : (max_part_seen + 1), q_count);
+    }
+
+    // Same, from the partition of each cell. Every value must be in [0, target_parts).
+    bool assign(const std::vector<int>& cell_partitions, int target_parts, int q_count = 4) {
+        clear();
+
+        if (cell_partitions.empty() || target_parts <= 0) {
+            std::cerr << "Error: Empty partition" << std::endl;
+            return false;
+        }
+        for (int p : cell_partitions) {
+            if (p < 0 || p >= target_parts) {
+                std::cerr << "Error: Partition ID " << p << " is not in 0.." << target_parts - 1 << std::endl;
+                return false;
+            }
+        }
+
+        n_partitions_ = target_parts;
         n_cells_ = static_cast<int>(cell_partitions.size());
 
         // Save 1D cell -> partition lookup for boundary edge extraction
@@ -191,6 +209,7 @@ public:
     bool isLoaded() const { return loaded_; }
     int numPartitions() const { return n_partitions_; }
     int numCells() const { return n_cells_; }
+    const std::vector<int>& cellPartitions() const { return cell_to_part_; }
     int maxCellsPerPartition() const { return max_cells_per_partition_; }
     int numParentGroups() const { return p_count_; }
     int numSubGroups() const { return q_count_; }

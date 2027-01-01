@@ -36,6 +36,7 @@ class YAMLHandler
 	vector<string> get_mom6files() { return _datafiles; };
 	vector<string> get_mpasdatafiles() { return _mpasdatafiles; };
 	vector<string> get_mpasstaticfiles() { return _mpasstaticfiles; };
+	string get_partition_file() { return _partition_file; };
 	bool get_show_core_numbers() { return _show_core_numbers; };
 
     private:
@@ -57,6 +58,7 @@ class YAMLHandler
 	vector<string> _incrfiles;
 	vector<string> _mpasdatafiles;
 	vector<string> _mpasstaticfiles;
+	string _partition_file;
 	bool _show_core_numbers = true;
 };
 #endif

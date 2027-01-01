@@ -181,6 +181,10 @@ void YAMLHandler::read_yaml()
 
         _mpasdatafiles = config["mpas"]["data"].as<vector<string>>();
 
+        // Optional; without it the partition stored in the data file is used
+        if (config["mpas"]["partition"])
+            _partition_file = config["mpas"]["partition"].as<string>();
+
         // Optional; on unless the file says false
         if (config["mpas"]["show_core_numbers"])
             _show_core_numbers = config["mpas"]["show_core_numbers"].as<bool>();
